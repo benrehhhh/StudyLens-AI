@@ -37,6 +37,11 @@ backend/uploads/
 *.sln
 *.sw?
 
+# Claude plugin / settings config (per-user, do not commit)
+.claude/settings.json
+.claude/settings.local.json
+.claude/plugins/ux-engine
+
 # Environment variables
 .env
 .env.*

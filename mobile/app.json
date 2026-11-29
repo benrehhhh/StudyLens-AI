@@ -17,10 +17,30 @@
       "bundler": "metro",
       "favicon": "./assets/studylens-icon.png"
     },
+    "splash": {
+      "image": "./assets/studylens-icon.png",
+      "backgroundColor": "#0f172a",
+      "resizeMode": "contain"
+    },
+    "extra": {
+      "apiBaseUrl": "https://studylens-ai-backend.vercel.app/api",
+      "eas": {
+        "projectId": "cb3e8dc4-3740-46c6-a3c9-d065875b78f0"
+      }
+    },
     "plugins": [
       "expo-sharing",
       "expo-status-bar",
-      ["expo-splash-screen", { "backgroundColor": "#0f172a" }]
-    ]
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/studylens-icon.png",
+          "backgroundColor": "#0f172a",
+          "resizeMode": "contain",
+          "platforms": ["android", "ios", "web"]
+        }
+      ]
+    ],
+    "owner": "studylens-ai"
   }
 }

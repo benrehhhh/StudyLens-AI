@@ -18,6 +18,8 @@ function devMachineIp(): string | null {
 }
 
 export function defaultApiBaseUrl(): string {
+  const envUrl = Constants.expoConfig?.extra?.apiBaseUrl || (typeof process !== 'undefined' ? (process.env as { EXPO_PUBLIC_API_BASE_URL?: string }).EXPO_PUBLIC_API_BASE_URL : undefined);
+  if (envUrl) return envUrl.replace(/\/+$/, '') + '/api';
   const host = devMachineIp() || (Platform.OS === 'android' ? '10.0.2.2' : 'localhost');
   return `http://${host}:${DEFAULT_PORT}/api`;
 }
