@@ -3,10 +3,6 @@
     "version": ">= 27.11.0",
     "appVersionSource": "remote"
   },
-  "updates": {
-    "url": "https://u.expo.dev/studylens-ai/studylens-mobile",
-    "branch": "production"
-  },
   "build": {
     "development": {
       "developmentClient": true,
