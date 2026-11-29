@@ -31,7 +31,7 @@ class SubjectModel(db.Model):
             "semester": self.semester,
             "course": self.course,
             "schoolYear": self.school_year,
-            "studentCount": self.student_count,
+            "studentCount": getattr(self, "_roster_count", self.student_count) or 0,
             "materialCount": self.material_count,
             "createdAt": self.created_at or "",
         }
