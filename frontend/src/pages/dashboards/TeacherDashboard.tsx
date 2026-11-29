@@ -340,20 +340,24 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onNavigate }
 
                       <div className="flex items-center space-x-2">
                         <RelativeTime iso={ann.createdAt} className="text-[11px] text-muted-foreground" />
-                        <button
-                          onClick={() => openEditAnnouncement(ann)}
-                          className="p-1 text-amber-600 hover:text-amber-700 rounded cursor-pointer"
-                          title="Edit Bulletin"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => setAnnToDelete(ann.id)}
-                          className="p-1 text-rose-600 hover:text-rose-700 rounded cursor-pointer"
-                          title="Delete Bulletin"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {ann.authorId === currentUser?.id && (
+                          <>
+                            <button
+                              onClick={() => openEditAnnouncement(ann)}
+                              className="p-1 text-amber-600 hover:text-amber-700 rounded cursor-pointer"
+                              title="Edit Bulletin"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => setAnnToDelete(ann.id)}
+                              className="p-1 text-rose-600 hover:text-rose-700 rounded cursor-pointer"
+                              title="Delete Bulletin"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
 
