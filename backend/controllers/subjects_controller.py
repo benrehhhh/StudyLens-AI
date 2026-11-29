@@ -3,7 +3,7 @@
 import datetime
 
 from flask import jsonify, request
-from sqlalchemy import func
+from sqlalchemy import func, distinct
 
 from db.session import _commit_or_warn
 from extensions import db
@@ -47,7 +47,7 @@ def get_subjects():
     # stays pure.
     roster_counts = dict(
         db.session.query(
-            StudentSubjectModel.subject_id, func.count(StudentSubjectModel.student_subject_id)
+            StudentSubjectModel.subject_id, func.count(distinct(StudentSubjectModel.student_id))
         )
         .group_by(StudentSubjectModel.subject_id)
         .all()
