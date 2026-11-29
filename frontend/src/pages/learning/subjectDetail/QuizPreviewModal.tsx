@@ -1,4 +1,5 @@
 import { GraduationCap, Pencil, Trash2, X } from "lucide-react";
+import { formatQuizScore } from "../assessment/assessmentUtils";
 import type { Quiz } from "../../../types";
 
 interface QuizPreviewModalProps {
@@ -67,9 +68,9 @@ export function QuizPreviewModal({
                   </span>
                 )}
                 {(pq.attemptsUsed ?? 0) > 0 && (
-                  <span className="text-base font-bold text-primary ml-auto shrink-0 tabular-nums">
-                    {pq.lastScoreRaw ?? 0}/{pq.lastMaxScore ?? 0}
-                  </span>
+                <span className="text-base font-bold text-primary ml-auto shrink-0 tabular-nums">
+                  {formatQuizScore(pq).label}
+                </span>
                 )}
               </div>
               <h3 className="text-base font-bold text-foreground mt-1">{pq.title}</h3>

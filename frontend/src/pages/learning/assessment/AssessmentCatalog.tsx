@@ -2,7 +2,8 @@ import { CheckSquare, Plus, Play, RotateCcw, Sparkles } from "lucide-react";
 import type { Quiz, Subject, User } from "../../../types";
 import { Pagination, slicePage } from "../../../components/Pagination";
 import { QuizCatalogCard } from "./QuizCatalogCard";
-import type { SavedQuizProgress } from "./assessmentUtils";
+import { formatTime, getSavedTargetEndTime, type SavedQuizProgress } from "./assessmentUtils";
+import { useTickingClock } from "../../../utils/time";
 
 interface AssessmentCatalogProps {
   quizzes: Quiz[];
@@ -45,12 +46,18 @@ export function AssessmentCatalog({
   onOpenEdit,
   onRequestDelete,
 }: AssessmentCatalogProps) {
-  const firstSaved = Object.values(savedProgresses)[0];
+  const now = useTickingClock(Object.keys(savedProgresses).length > 0 ? 1000 : 60000);
+  const activeSaved = Object.values(savedProgresses).find((p) => {
+    const target = getSavedTargetEndTime(p);
+    return target !== null && target > now;
+  });
+  const remaining =
+    activeSaved != null ? Math.max(0, Math.floor((getSavedTargetEndTime(activeSaved)! - now) / 1000)) : null;
 
   return (
     <div className="space-y-6">
       {/* Unfinished Quiz Resume Alert Banner */}
-      {Object.keys(savedProgresses).length > 0 && (
+      {activeSaved && (
         <div className="bg-amber-500/10 border border-amber-500/30 p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center space-x-3">
             <div className="p-2.5 bg-amber-500 text-slate-950 rounded-xl">
@@ -58,10 +65,11 @@ export function AssessmentCatalog({
             </div>
             <div>
               <p className="text-sm font-bold text-foreground mt-0.5">
-                {firstSaved.quizTitle} ({firstSaved.subjectName})
+                {activeSaved.quizTitle} ({activeSaved.subjectName})
               </p>
-              <p className="text-xs text-muted-foreground">
-                Stopped at Question {firstSaved.currentQIndex + 1} of {firstSaved.totalQuestions} ({Object.keys(firstSaved.userAnswers || {}).length} answered)
+              <p className={`text-xs text-muted-foreground ${remaining != null && remaining <= 60 ? "text-rose-600 font-bold" : ""}`}>
+                Stopped at Question {activeSaved.currentQIndex + 1} of {activeSaved.totalQuestions} ({Object.keys(activeSaved.userAnswers || {}).length} answered)·{" "}
+                {formatTime(remaining)} left
               </p>
             </div>
           </div>

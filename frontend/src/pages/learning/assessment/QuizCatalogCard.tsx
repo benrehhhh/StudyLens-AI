@@ -1,6 +1,6 @@
 import { ArrowRight, BookOpen, Clock, Pencil, Play, RotateCw, Trash2 } from "lucide-react";
 import type { Quiz, User } from "../../../types";
-import { cleanQuizDescription, isQuizOverdue, type SavedQuizProgress } from "./assessmentUtils";
+import { cleanQuizDescription, isQuizOverdue, formatQuizScore, type SavedQuizProgress } from "./assessmentUtils";
 
 interface QuizCatalogCardProps {
   quiz: Quiz;
@@ -27,6 +27,9 @@ export function QuizCatalogCard({
 }: QuizCatalogCardProps) {
   const canManage = currentUser?.role === "teacher" || (quiz.createdById === currentUser?.id && currentUser?.role !== "admin");
   const canPublish = currentUser?.role === "teacher";
+  const isTeacherQuiz =
+    (quiz.quizType || (quiz.createdById?.startsWith("usr-teacher") ? "teacher" : "student")) === "teacher";
+  const hideRestart = currentUser?.role === "student" && isTeacherQuiz;
   const quizAttemptsAllowed = quiz.attemptsAllowed || 0;
   const cleanDesc = cleanQuizDescription(quiz.description || "");
 
@@ -53,9 +56,9 @@ export function QuizCatalogCard({
             </span>
           )}
           {(quiz.attemptsUsed ?? 0) > 0 && (
-            <span className="text-base font-bold text-primary shrink-0 tabular-nums">
-              {quiz.lastScoreRaw ?? 0}/{quiz.lastMaxScore ?? 0}
-            </span>
+              <span className="text-base font-bold text-primary shrink-0 tabular-nums">
+                {formatQuizScore(quiz).label}
+              </span>
           )}
         </div>
 
@@ -160,17 +163,19 @@ export function QuizCatalogCard({
 
           {saved ? (
             <div className="flex items-center space-x-1.5 ml-auto">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onStartQuiz(quiz, false);
-                }}
-                className="px-2.5 py-1.5 bg-muted hover:bg-muted/80 text-foreground rounded-xl text-xs font-semibold transition-all cursor-pointer"
-                title="Start quiz from Question 1"
-              >
-                <RotateCw className="w-3.5 h-3.5 inline mr-1" />
-                <span>Restart</span>
-              </button>
+              {!hideRestart && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onStartQuiz(quiz, false);
+                  }}
+                  className="px-2.5 py-1.5 bg-muted hover:bg-muted/80 text-foreground rounded-xl text-xs font-semibold transition-all cursor-pointer"
+                  title="Start quiz from Question 1"
+                >
+                  <RotateCw className="w-3.5 h-3.5 inline mr-1" />
+                  <span>Restart</span>
+                </button>
+              )}
               <button
                 onClick={(e) => {
                   e.stopPropagation();

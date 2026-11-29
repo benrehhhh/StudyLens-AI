@@ -16,10 +16,12 @@ import {
   Pencil,
   Download,
 } from 'lucide-react-native';
-import { fetchQuizzes, fetchSubjects, submitQuizAttempt, updateQuiz, deleteQuiz, createQuiz, fetchQuizHint, downloadQuizPdf, shuffleQuestions, isQuestionAnswered, Quiz, QuizQuestion, Subject, DifficultyLevel, QuizAttempt } from '../services/api';
+import { fetchQuizzes, fetchSubjects, submitQuizAttempt, updateQuiz, deleteQuiz, createQuiz, fetchQuizHint, downloadQuizPdf,            shuffleQuestions, isQuestionAnswered, formatQuizScore, Quiz, QuizQuestion, Subject, DifficultyLevel, QuizAttempt } from '../services/api';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useNow } from '../hooks/useNow';
+import { formatTime, getSavedTargetEndTime } from '../utils/time';
 import {
   Card,
   Badge,
@@ -86,6 +88,10 @@ export default function AssessmentsScreen({
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [loading, setLoading] = useState(true);
   const [resumable, setResumable] = useState<SavedQuizProgress | null>(null);
+  const now = useNow(resumable ? 1000 : 60000);
+  const resumeTarget = resumable != null ? getSavedTargetEndTime(resumable) : null;
+  const resumeRemaining =
+    resumeTarget != null ? Math.max(0, Math.floor((resumeTarget - now) / 1000)) : null;
   const [savedMap, setSavedMap] = useState<Record<string, SavedQuizProgress>>({});
   const [subjectFilter, setSubjectFilter] = useState('all');
   const [subjectPickerOpen, setSubjectPickerOpen] = useState(false);
@@ -472,15 +478,14 @@ export default function AssessmentsScreen({
   const isOverdue = (q: Quiz): boolean =>
     !!q.deadline && new Date(q.deadline).getTime() < Date.now();
 
-  const lastPct = (q: Quiz): number => Math.round(((q.lastScoreRaw ?? 0) / Math.max(q.lastMaxScore ?? 1, 1)) * 100);
-
   const retakeLabel = (q: Quiz): string | null => {
     if ((q.attemptsUsed ?? 0) <= 0) return null;
-    if (attemptsExhausted(q)) return `Last ${lastPct(q)}% · Exceeded`;
+    const score = formatQuizScore(q);
+    if (attemptsExhausted(q)) return `Last ${score} · Exceeded`;
     const allowed = q.attemptsAllowed || 0;
     return allowed > 0
-      ? `Retake  Last ${lastPct(q)}% � ${allowed - (q.attemptsUsed ?? 0)} left`
-      : `Retake � Last ${lastPct(q)}%`;
+      ? `Retake · Last ${score} · ${allowed - (q.attemptsUsed ?? 0)} left`
+      : `Retake · Last ${score}`;
   };
 
   const startQuiz = (q: Quiz, resumeFrom?: SavedQuizProgress) => {
@@ -1290,7 +1295,7 @@ export default function AssessmentsScreen({
         <PrimaryButton label="AI Quiz Generator" onPress={() => onNavigate('ai-assistant')} style={{ flex: 1 }} />
       </View>
 
-      {resumable && (
+      {resumable != null && resumeRemaining != null && resumeRemaining > 0 && (
         <TouchableOpacity
           onPress={() => {
             const q = quizzes.find((x) => x.id === resumable.quizId);
@@ -1302,8 +1307,16 @@ export default function AssessmentsScreen({
           <View style={{ flex: 1 }}>
             <Text style={{ color: colors.warning, fontSize: 11, fontWeight: '800' }}>RESUME IN-PROGRESS QUIZ</Text>
             <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '800' }}>{resumable.quizTitle}</Text>
-            <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>
-              Question {resumable.currentQIndex + 1} of {resumable.totalQuestions} - {formatTime(resumable.timeLeft)} left
+            <Text
+              style={{
+                color: colors.mutedForeground,
+                fontSize: 11,
+                ...(resumeRemaining != null && resumeRemaining <= 60
+                  ? { color: colors.danger, fontWeight: '800' }
+                  : { fontWeight: '600' }),
+              }}
+            >
+              Question {resumable.currentQIndex + 1} of {resumable.totalQuestions} - {formatTime(resumeRemaining)} left
             </Text>
           </View>
         </TouchableOpacity>
@@ -1469,7 +1482,7 @@ export default function AssessmentsScreen({
       <Modal
         visible={!!previewQuiz}
         onClose={() => setPreviewQuiz(null)}
-        title={previewQuiz ? `${previewQuiz.title}${(previewQuiz.attemptsUsed ?? 0) > 0 ? ` � Last ${lastPct(previewQuiz)}%` : ''}` : ''}
+        title={previewQuiz ? `${previewQuiz.title}${(previewQuiz.attemptsUsed ?? 0) > 0 ? ` Last ${formatQuizScore(previewQuiz)}` : ''}` : ''}
         subtitle={previewQuiz ? `${previewQuiz.subjectName || 'Unassigned'} � ${previewQuiz.questions.length} Questions � ${previewQuiz.timeLimitMinutes || 15} min � Pass ${previewQuiz.passPercentage || 70}%` : ''}
       >
         <ScrollView style={{ maxHeight: 380 }} contentContainerStyle={{ gap: 10 }}>
@@ -2092,13 +2105,6 @@ const AI_DEFAULT_QUIZ_DESCRIPTION = "Automated Bloom's Taxonomy Quiz generated v
 
 function cleanQuizDescription(desc: string): string {
   return desc.replace(AI_DEFAULT_QUIZ_DESCRIPTION, '').trim();
-}
-
-function formatTime(totalSeconds: number): string {
-  const safe = Math.max(0, totalSeconds);
-  const m = Math.floor(safe / 60);
-  const s = safe % 60;
-  return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
 const styles = StyleSheet.create({

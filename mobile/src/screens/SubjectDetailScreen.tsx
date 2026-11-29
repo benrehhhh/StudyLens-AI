@@ -38,6 +38,7 @@ ChevronRight,
 import {
   fetchMaterials,
   fetchQuizzes,
+  formatQuizScore,
   fetchSubjectStudents,
   fetchSubjectGrades,
   fetchAdminUsers,
@@ -880,7 +881,7 @@ const confirmDeleteMaterial = (m: Material) => {
                         </Text>
                         {(q.attemptsUsed ?? 0) > 0 && (
                           <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>
-                            {q.lastScoreRaw ?? 0}/{q.lastMaxScore ?? 0}
+                            {formatQuizScore(q)}
                           </Text>
                         )}
                       </View>
@@ -936,13 +937,15 @@ const confirmDeleteMaterial = (m: Material) => {
                         <Text style={{ color: colors.mutedForeground, fontSize: 11, fontWeight: '700' }}>Attempts Exhausted</Text>
                       ) : saved ? (
                         <View style={{ flexDirection: 'row', gap: 6 }}>
-                          <TouchableOpacity
-                            onPress={() => onOpenQuiz(q)}
-                            style={[styles.chipBtn, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }]}
-                          >
-                            <RotateCw size={13} color={colors.foreground} />
-                            <Text style={{ fontSize: 10, fontWeight: '700', color: colors.foreground }}>Restart</Text>
-                          </TouchableOpacity>
+                          {currentUser?.role !== 'student' || q.quizType !== 'teacher' ? (
+                            <TouchableOpacity
+                              onPress={() => onOpenQuiz(q)}
+                              style={[styles.chipBtn, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }]}
+                            >
+                              <RotateCw size={13} color={colors.foreground} />
+                              <Text style={{ fontSize: 10, fontWeight: '700', color: colors.foreground }}>Restart</Text>
+                            </TouchableOpacity>
+                          ) : null}
                           <TouchableOpacity
                             onPress={() => onOpenQuiz(q)}
                             style={[styles.chipBtn, { backgroundColor: colors.warning }]}

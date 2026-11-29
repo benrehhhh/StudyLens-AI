@@ -16,8 +16,9 @@ import {
 } from 'lucide-react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
-import { isNewUser } from '../utils/time';
+import { isNewUser, formatTime, getSavedTargetEndTime } from '../utils/time';
 import { getQuizProgresses, getAttempts, removeQuizProgress, SavedQuizProgress, LocalAttempt } from '../utils/storage';
+import { useNow } from '../hooks/useNow';
 import {
   fetchSubjects,
   fetchQuizzes,
@@ -41,6 +42,10 @@ export default function DashboardScreen({
   const { currentUser } = useAuth();
 
   const [resumableQuiz, setResumableQuiz] = useState<SavedQuizProgress | null>(null);
+  const now = useNow(resumableQuiz ? 1000 : 60000);
+  const resumeTarget = resumableQuiz != null ? getSavedTargetEndTime(resumableQuiz) : null;
+  const resumeRemaining =
+    resumeTarget != null ? Math.max(0, Math.floor((resumeTarget - now) / 1000)) : null;
   const [attempts, setAttempts] = useState<LocalAttempt[]>([]);
   const [progress, setProgress] = useState<StudentProgress | null>(null);
   const [loading, setLoading] = useState(true);
@@ -158,15 +163,24 @@ export default function DashboardScreen({
         </View>
       </View>
 
-      {resumableQuiz && (
+      {resumableQuiz != null && resumeRemaining != null && resumeRemaining > 0 && (
         <TouchableOpacity onPress={() => onNavigate('quiz')} style={[styles.resumeBanner, { backgroundColor: colors.warningSoft, borderColor: colors.warning }]}>
           <View style={[styles.resumeIcon, { backgroundColor: colors.warning }]}>
             <RotateCcw size={16} color="#fff" />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.resumeTitle, { color: colors.foreground }]}>{resumableQuiz.quizTitle}</Text>
-            <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>
-              Question {resumableQuiz.currentQIndex + 1} of {resumableQuiz.totalQuestions} ({Object.keys(resumableQuiz.userAnswers || {}).length} answered)
+            <Text
+              style={{
+                color: colors.mutedForeground,
+                fontSize: 11,
+                ...(resumeRemaining != null && resumeRemaining <= 60
+                  ? { color: colors.danger, fontWeight: '800' }
+                  : { fontWeight: '600' }),
+              }}
+            >
+              Question {resumableQuiz.currentQIndex + 1} of {resumableQuiz.totalQuestions} ({Object.keys(resumableQuiz.userAnswers || {}).length} answered)·{" "}
+              {formatTime(resumeRemaining)} left
             </Text>
           </View>
           <View style={[styles.resumeBtn, { backgroundColor: colors.warning }]}>

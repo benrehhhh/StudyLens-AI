@@ -14,9 +14,10 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { authFetch } from "../../utils/authFetch";
-import { isNewUser } from "../../utils/time";
+import { isNewUser, useTickingClock } from "../../utils/time";
 import { CardDetailModal, WeakTopicsDetail, AttemptsDetail, DetailRow } from "../../components/CardDetailModal";
 import type { StudentProgress } from "../../types";
+import { formatTime, getSavedTargetEndTime } from "../learning/assessment/assessmentUtils";
 
 interface StudentDashboardProps {
   onNavigate: (tab: string) => void;
@@ -46,6 +47,8 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({ onNavigate, 
     totalQuestions: number;
     userAnswersCount: number;
     targetEndTime?: number;
+    lastUpdated?: number;
+    timeLeft?: number;
   } | null>(() => {
     if (typeof window === "undefined") return null;
     const userId = currentUser?.id || "guest";
@@ -63,6 +66,8 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({ onNavigate, 
               totalQuestions: parsed.totalQuestions || 10,
               userAnswersCount: Object.keys(parsed.userAnswers || {}).length,
               targetEndTime: parsed.targetEndTime,
+              lastUpdated: typeof parsed.lastUpdated === "number" ? parsed.lastUpdated : null,
+              timeLeft: typeof parsed.timeLeft === "number" ? parsed.timeLeft : null,
             };
           }
         } catch (e) {
@@ -72,6 +77,17 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({ onNavigate, 
     }
     return null;
   });
+
+  const now = useTickingClock(savedQuizInfo ? 1000 : 60000);
+  const target =
+    savedQuizInfo != null
+      ? getSavedTargetEndTime({
+          targetEndTime: savedQuizInfo.targetEndTime,
+          lastUpdated: savedQuizInfo.lastUpdated ?? 0,
+          timeLeft: savedQuizInfo.timeLeft ?? 0,
+        })
+      : null;
+  const remaining = target != null ? Math.max(0, Math.floor((target - now) / 1000)) : null;
 
   useEffect(() => {
     const studentId = currentUser?.id;
@@ -119,7 +135,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({ onNavigate, 
       </div>
 
       {/* Active Saved Quiz Banner if user exited mid-quiz */}
-      {savedQuizInfo && (
+      {savedQuizInfo && remaining != null && remaining > 0 && (
         <div className="bg-amber-500/10 border border-amber-500/30 p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs animate-in fade-in">
           <div className="flex items-center space-x-3">
             <div className="p-2.5 bg-amber-500 text-slate-950 rounded-xl font-bold">
@@ -129,8 +145,9 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({ onNavigate, 
               <p className="text-sm font-bold text-foreground mt-0.5">
                 {savedQuizInfo.quizTitle} ({savedQuizInfo.subjectName})
               </p>
-              <p className="text-xs text-muted-foreground">
-                Question {savedQuizInfo.currentQIndex + 1} of {savedQuizInfo.totalQuestions} ({savedQuizInfo.userAnswersCount} answered)
+              <p className={`text-xs text-muted-foreground ${remaining <= 60 ? "text-rose-600 font-bold" : ""}`}>
+                Question {savedQuizInfo.currentQIndex + 1} of {savedQuizInfo.totalQuestions} ({savedQuizInfo.userAnswersCount} answered)·{" "}
+                {formatTime(remaining)} left
               </p>
             </div>
           </div>

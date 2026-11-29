@@ -1,5 +1,6 @@
 import React from 'react';
 import { Text } from 'react-native';
+import type { SavedQuizProgress } from "./storage";
 
 export const formatRelative = (iso?: string): string => {
   if (!iso) return '';
@@ -35,4 +36,27 @@ export const formatExact = (iso?: string): string => {
   const day = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   const time = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   return `${day} · ${time}`;
+}
+
+/**
+ * Formats seconds as `m:ss` (e.g. `12:34`).
+ */
+export function formatTime(totalSeconds: number): string {
+  const safe = Math.max(0, totalSeconds);
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+/**
+ * Derives the absolute expiry timestamp (ms) for a saved in-progress quiz.
+ * Mobile stores `lastUpdated` (ISO) + `timeLeft` (seconds) rather than an
+ * absolute `targetEndTime`, so reconstruct it from the last save.
+ */
+export function getSavedTargetEndTime(
+  p: Pick<SavedQuizProgress, "lastUpdated" | "timeLeft">,
+): number | null {
+  const base = new Date(p.lastUpdated).getTime();
+  if (!Number.isFinite(base)) return null;
+  return base + Math.max(0, p.timeLeft ?? 0) * 1000;
 };

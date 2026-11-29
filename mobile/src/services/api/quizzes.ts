@@ -152,6 +152,15 @@ export function isQuestionAnswered(q: QuizQuestion, answer: unknown): boolean {
   return false;
 }
 
+export function formatQuizScore(
+  q: Pick<Quiz, "lastScoreRaw" | "lastMaxScore" | "lastScore">,
+): string {
+  const raw = q.lastScoreRaw ?? 0;
+  const max = q.lastMaxScore ?? 0;
+  const percent = max > 0 ? Math.round((raw / max) * 100) : Math.round(q.lastScore ?? 0);
+  return `${raw}/${max} (${percent}%)`;
+}
+
 export const fetchQuizzes = (userRole?: string, userId?: string): Promise<Quiz[]> => {
   const params: string[] = [];
   if (userRole) params.push(`userRole=${encodeURIComponent(userRole)}`);

@@ -4,6 +4,7 @@ import {
   cleanQuizDescription,
   isQuizOverdue,
   questionTypeLabel,
+  formatQuizScore,
   type SavedQuizProgress,
 } from "./assessmentUtils";
 
@@ -34,6 +35,7 @@ export function QuizPreviewModal({
 }: QuizPreviewModalProps) {
   const pq = previewQuiz;
   const isTeacherQuiz = (pq.quizType || (pq.createdById?.startsWith("usr-teacher") ? "teacher" : "student")) === "teacher";
+  const hideRestart = currentUser?.role === "student" && isTeacherQuiz;
   const pqCanManage = canManageCourseQuizzes || (pq.createdById === currentUser?.id && currentUser?.role !== "admin");
   const pqSaved = savedProgresses[pq.id];
   const pqAttemptsAllowed = pq.attemptsAllowed || 0;
@@ -73,9 +75,9 @@ export function QuizPreviewModal({
                   </span>
                 )}
                 {(pq.attemptsUsed ?? 0) > 0 && (
-                  <span className="text-base font-bold text-primary ml-auto shrink-0 tabular-nums">
-                    {pq.lastScoreRaw ?? 0}/{pq.lastMaxScore ?? 0}
-                  </span>
+              <span className="text-base font-bold text-primary ml-auto shrink-0 tabular-nums">
+                {formatQuizScore(pq).label}
+              </span>
                 )}
               </div>
               <h3 className="text-base font-bold text-foreground mt-1">{pq.title}</h3>
@@ -225,17 +227,19 @@ export function QuizPreviewModal({
               </span>
             ) : pqSaved ? (
               <>
-                <button
-                  onClick={() => {
-                    onClose();
-                    onStartQuiz(pq, false);
-                  }}
-                  className="px-3 py-1.5 bg-muted hover:bg-muted/80 text-foreground rounded-xl text-xs font-semibold transition-all cursor-pointer"
-                  title="Start quiz from Question 1"
-                >
-                  <RotateCw className="w-3.5 h-3.5 inline mr-1" />
-                  <span>Restart</span>
-                </button>
+                {!hideRestart && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onStartQuiz(pq, false);
+                    }}
+                    className="px-3 py-1.5 bg-muted hover:bg-muted/80 text-foreground rounded-xl text-xs font-semibold transition-all cursor-pointer"
+                    title="Start quiz from Question 1"
+                  >
+                    <RotateCw className="w-3.5 h-3.5 inline mr-1" />
+                    <span>Restart</span>
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     onClose();

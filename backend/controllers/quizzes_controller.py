@@ -60,22 +60,12 @@ def get_quizzes():
         ]
     else:
         qs = [q for q in qs if q.quiz_type != "student" or q.teacher_id == requester_id]
-
     total = len(qs)
     used = {}
     last_score = {}
     best_score = {}
     last_raw = {}
     last_max = {}
-    if limit is None and offset is None:
-        # Legacy array response for clients that have not been updated.
-        return jsonify([
-            {**_public_quiz_payload(q, requester_role), **({"attemptsUsed": used.get(q.quiz_id, 0), "lastScore": last_score.get(q.quiz_id), "bestScore": best_score.get(q.quiz_id), "lastScoreRaw": last_raw.get(q.quiz_id), "lastMaxScore": last_max.get(q.quiz_id)} if requester_role == "student" else {})}
-            for q in qs
-        ])
-    limit = max(1, min(200, limit or 100))
-    offset = max(0, offset or 0)
-    page = qs[offset:offset + limit]
     if requester_role == "student" and requester_id:
         for a in QuizAttemptModel.query.filter_by(student_id=requester_id).order_by(QuizAttemptModel.submitted_at.desc()).all():
             used[a.quiz_id] = used.get(a.quiz_id, 0) + 1
@@ -83,6 +73,16 @@ def get_quizzes():
             best_score[a.quiz_id] = max(best_score.get(a.quiz_id, 0.0), a.percentage)
             last_raw.setdefault(a.quiz_id, a.score)
             last_max.setdefault(a.quiz_id, a.max_score)
+    if limit is None and offset is None:
+        # Legacy array response for clients that have not been updated.
+        return jsonify([
+            {**_public_quiz_payload(q, requester_role), **({"attemptsUsed": used.get(q.quiz_id, 0), "lastScore": last_score.get(q.quiz_id), "bestScore": best_score.get(q.quiz_id), "lastScoreRaw": last_raw.get(q.quiz_id), "lastMaxScore": last_max.get(q.quiz_id)} if requester_role ==       
+            "student" else {})}
+            for q in qs
+        ])
+    limit = max(1, min(200, limit or 100))
+    offset = max(0, offset or 0)
+    page = qs[offset:offset + limit]
     return jsonify({
         "items": [
             {**_public_quiz_payload(q, requester_role), **({"attemptsUsed": used.get(q.quiz_id, 0), "lastScore": last_score.get(q.quiz_id), "bestScore": best_score.get(q.quiz_id), "lastScoreRaw": last_raw.get(q.quiz_id), "lastMaxScore": last_max.get(q.quiz_id)} if requester_role == "student" else {})}

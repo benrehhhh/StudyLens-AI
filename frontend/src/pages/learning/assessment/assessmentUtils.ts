@@ -284,3 +284,21 @@ export function formatTime(seconds: number): string {
   const secs = seconds % 60;
   return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
 }
+
+export function formatQuizScore(
+  quiz: Pick<Quiz, "lastScoreRaw" | "lastMaxScore" | "lastScore">,
+): { points: string; percent: number; label: string } {
+  const raw = quiz.lastScoreRaw ?? 0;
+  const max = quiz.lastMaxScore ?? 0;
+  const percent = max > 0 ? Math.round((raw / max) * 100) : Math.round(quiz.lastScore ?? 0);
+  return { points: `${raw}/${max}`, percent, label: `${raw}/${max} (${percent}%)` };
+}
+
+export function getSavedTargetEndTime(
+  p: { targetEndTime?: number | null; lastUpdated?: number | null; timeLeft?: number | null },
+): number | null {
+  if (typeof p.targetEndTime === "number") return p.targetEndTime;
+  if (typeof p.lastUpdated === "number")
+    return p.lastUpdated + Math.max(0, p.timeLeft ?? 0) * 1000;
+  return null;
+}

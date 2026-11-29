@@ -1,5 +1,6 @@
 import { GraduationCap, Plus, Pencil, Download, Trash2 } from "lucide-react";
 import { Pagination, slicePage } from "../../../components/Pagination";
+import { formatQuizScore } from "../assessment/assessmentUtils";
 import type { Quiz } from "../../../types";
 
 interface QuizzesTabProps {
@@ -70,7 +71,7 @@ export function QuizzesTab({
                     <p className="text-xs font-bold text-foreground truncate group-hover:text-primary transition-colors">{quiz.title}</p>
                     {(quiz.attemptsUsed ?? 0) > 0 && (
                       <span className="text-sm font-bold text-primary shrink-0 tabular-nums" title="Latest attempt score">
-                        {quiz.lastScoreRaw ?? 0}/{quiz.lastMaxScore ?? 0}
+                        {formatQuizScore(quiz).label}
                       </span>
                     )}
                   </div>
