@@ -7,6 +7,10 @@ export const CORRECT_ANSWER_CARD_CLASS =
   "bg-green-500/10 border-green-500 text-green-700 dark:text-green-400 shadow-xs ring-1 ring-green-500";
 export const CORRECT_ANSWER_CHIP_CLASS = "bg-green-500/10 dark:bg-green-500/20 text-green-700 dark:text-green-400";
 
+// Styling used to mark a student's selected answer while taking a quiz.
+export const SELECTED_ANSWER_CARD_CLASS =
+  "bg-blue-500/10 border-blue-500 text-blue-700 dark:text-blue-400 shadow-xs ring-1 ring-blue-500";
+
 // Fixed assessment parameters (not editable by users).
 export const FIXED_PASS_PERCENTAGE = 75;
 export const FIXED_DIFFICULTY = "medium";

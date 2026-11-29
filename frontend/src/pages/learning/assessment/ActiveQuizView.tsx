@@ -1,7 +1,7 @@
 import { CheckSquare, Clock, X } from "lucide-react";
 import type { Quiz, QuizQuestion } from "../../../types";
 import {
-  CORRECT_ANSWER_CARD_CLASS,
+  SELECTED_ANSWER_CARD_CLASS,
   formatTime,
   isQuestionAnswered,
   type QuizLayoutMode,
@@ -104,7 +104,7 @@ function QuestionCard({
                 }}
                 className={`p-3.5 rounded-xl border text-left text-xs font-semibold transition-all flex items-center justify-between cursor-pointer ${
                   isSelected
-                    ? CORRECT_ANSWER_CARD_CLASS
+                    ? SELECTED_ANSWER_CARD_CLASS
                     : "bg-muted/40 border-border text-foreground hover:bg-muted"
                 }`}
               >

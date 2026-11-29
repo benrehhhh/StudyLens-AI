@@ -157,7 +157,7 @@ export function AiInputsPanel({ assistant }: { assistant: AIStudyAssistantContro
               className="w-full px-3 py-2 border border-border bg-muted/40 rounded-xl font-bold text-foreground"
             />
             <p className="text-[11px] text-muted-foreground mt-1">
-              Maximum {MAX_AI_FLASHCARDS} flashcards per request.
+              <span className="font-bold">Maximum {MAX_AI_FLASHCARDS} flashcards per request.</span>
             </p>
           </div>
         )}
@@ -194,7 +194,8 @@ export function AiInputsPanel({ assistant }: { assistant: AIStudyAssistantContro
               ))}
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Leave these blank to use the prompt, or default to 5 multiple-choice questions. Maximum {MAX_AI_QUESTIONS} total.
+              Leave these blank to use the prompt, or default to 5 multiple-choice questions.{" "}
+              <span className="font-bold">Maximum {MAX_AI_QUESTIONS} total.</span>
             </p>
           </div>
         )}
