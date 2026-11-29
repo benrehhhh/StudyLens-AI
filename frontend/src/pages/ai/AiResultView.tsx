@@ -11,7 +11,7 @@ export function AiResultView({
     return (
       <div className="space-y-4">
         <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-          Generated Quiz Questions ({output.questions.length})
+          Generated Quiz Questions <span className="font-bold">({output.questions.length})</span>
         </h4>
         {output.questions.map((q, idx) => (
           <div key={idx} className="p-4 rounded-xl border border-border bg-muted/20 space-y-2 text-xs">
@@ -54,7 +54,7 @@ export function AiResultView({
     return (
       <div className="space-y-4">
         <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-          Generated Flashcards ({output.cards.length})
+          Generated Flashcards <span className="font-bold">({output.cards.length})</span>
         </h4>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {output.cards.map((card, cIdx) => (

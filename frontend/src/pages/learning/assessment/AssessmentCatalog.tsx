@@ -77,7 +77,7 @@ export function AssessmentCatalog({
           <div className="flex items-center space-x-2 self-start sm:self-center">
             {/* Resolve the saved quiz to check whether it is a personal/practice quiz. */}
             {(() => {
-              const foundQuiz = quizzes.find((q) => q.id === firstSaved.quizId) || firstSaved.savedQuiz;
+              const foundQuiz = quizzes.find((q) => q.id === activeSaved.quizId) || activeSaved.savedQuiz;
               const isPracticeQuiz = Boolean(foundQuiz && foundQuiz.quizType === 'student' && foundQuiz.createdById === currentUser?.id);
               return (
                 <>
@@ -92,7 +92,7 @@ export function AssessmentCatalog({
                   </button>
                   {isPracticeQuiz && (
                     <button
-                      onClick={() => onDiscardProgress(firstSaved.quizId)}
+                      onClick={() => onDiscardProgress(activeSaved.quizId)}
                       className="px-3 py-2 bg-muted hover:bg-rose-500/10 text-muted-foreground hover:text-rose-600 rounded-xl text-xs font-semibold cursor-pointer"
                     >
                       Discard

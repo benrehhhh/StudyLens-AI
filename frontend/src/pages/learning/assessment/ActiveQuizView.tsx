@@ -415,11 +415,6 @@ export function ActiveQuizView({
           </div>
         ) : (
           <div className="pt-4 border-t border-border space-y-2">
-            {!currentAnswered && (
-              <p className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold">
-                Answer this question to continue.
-              </p>
-            )}
             <div className="flex items-center justify-between">
               <button
                 onClick={onPrevious}
