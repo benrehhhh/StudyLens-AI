@@ -43,9 +43,9 @@ const lightColors: ThemeColors = {
   border: '#e2e8f0',
   foreground: '#0f172a',
   mutedForeground: '#64748b',
-  primary: '#5b51d8',
+  primary: '#4f46e5',
   primaryForeground: '#ffffff',
-  primarySoft: 'rgba(91, 81, 216, 0.10)',
+  primarySoft: 'rgba(79, 70, 229, 0.10)',
   accent: '#10b981',
   accentSoft: 'rgba(16, 185, 129, 0.12)',
   success: '#16a34a',
@@ -75,9 +75,9 @@ const darkColors: ThemeColors = {
   border: '#334155',
   foreground: '#f8fafc',
   mutedForeground: '#94a3b8',
-  primary: '#6366f1',
+  primary: '#6062f0',
   primaryForeground: '#ffffff',
-  primarySoft: 'rgba(99, 102, 241, 0.18)',
+  primarySoft: 'rgba(96, 98, 240, 0.18)',
   accent: '#10b981',
   accentSoft: 'rgba(16, 185, 129, 0.15)',
   success: '#4ade80',
@@ -106,7 +106,7 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [isDark, setIsDark] = useState(true);
+  const [isDark, setIsDark] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {

@@ -246,6 +246,50 @@ export const Field: React.FC<{
   );
 };
 
+// ---------------- Input ----------------
+export const Input: React.FC<{
+  value: string;
+  onChangeText: (v: string) => void;
+  placeholder?: string;
+  secureTextEntry?: boolean;
+  keyboardType?: 'default' | 'email-address' | 'numeric' | 'number-pad';
+  onSubmitEditing?: () => void;
+  returnKeyType?: 'done' | 'go' | 'next' | 'search' | 'send';
+  multiline?: boolean;
+  style?: any;
+}> = ({
+  value,
+  onChangeText,
+  placeholder,
+  secureTextEntry,
+  keyboardType,
+  onSubmitEditing,
+  returnKeyType,
+  multiline,
+  style,
+}) => {
+  const { colors } = useTheme();
+  return (
+    <TextInput
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      placeholderTextColor={colors.mutedForeground}
+      secureTextEntry={secureTextEntry}
+      keyboardType={keyboardType}
+      onSubmitEditing={onSubmitEditing}
+      returnKeyType={returnKeyType}
+      multiline={multiline}
+      style={[
+        styles.fieldInput,
+        multiline && { minHeight: 80, textAlignVertical: 'top' },
+        { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.foreground },
+        style,
+      ]}
+    />
+  );
+};
+
 // ---------------- EmptyState ----------------
 export const EmptyState: React.FC<{ icon: React.ReactNode; title: string; subtitle?: string }> = ({ icon, title, subtitle }) => {
   const { colors } = useTheme();
@@ -259,27 +303,73 @@ export const EmptyState: React.FC<{ icon: React.ReactNode; title: string; subtit
 };
 
 // ---------------- Primary/Outline buttons ----------------
-export const PrimaryButton: React.FC<{ label: string; onPress?: () => void; loading?: boolean; disabled?: boolean; style?: any; color?: string; textColor?: string }> = ({
+export const PrimaryButton: React.FC<{
+  label: string;
+  onPress?: () => void;
+  loading?: boolean;
+  disabled?: boolean;
+  style?: any;
+  variant?: 'primary' | 'destructive' | 'outline' | 'ghost' | 'secondary';
+  size?: 'sm' | 'default' | 'lg';
+  color?: string;
+  textColor?: string;
+}> = ({
   label,
   onPress,
   loading,
   disabled,
   style,
+  variant = 'primary',
+  size = 'default',
   color,
   textColor,
 }) => {
   const { colors } = useTheme();
-  const bg = disabled ? colors.surface : color || colors.primary;
+
+  const variantConfig: Record<string, { bg: string; border?: string; text: string }> = {
+    primary: { bg: color || colors.primary, text: textColor || '#fff' },
+    destructive: { bg: colors.danger, text: '#fff' },
+    outline: {
+      bg: 'transparent',
+      border: colors.border,
+      text: color || colors.foreground,
+    },
+    ghost: { bg: 'transparent', text: color || colors.mutedForeground },
+    secondary: { bg: colors.surfaceAlt, text: colors.foreground },
+  };
+
+  const cfg = variantConfig[variant];
+  const bg = disabled ? colors.surface : cfg.bg;
+  const text = disabled ? colors.mutedForeground : cfg.text;
+
+  const sizeConfig: Record<string, { paddingVertical: number; fontSize: number }> = {
+    sm: { paddingVertical: 8, fontSize: 12 },
+    default: { paddingVertical: 13, fontSize: 14 },
+    lg: { paddingVertical: 16, fontSize: 16 },
+  };
+
+  const sz = sizeConfig[size];
+
   return (
     <TouchableOpacity
       onPress={onPress}
       disabled={disabled || loading}
-      style={[styles.primaryBtn, { backgroundColor: bg }, disabled && { opacity: 0.6 }, style]}
+      style={[
+        styles.primaryBtn,
+        {
+          backgroundColor: bg,
+          borderWidth: variant === 'outline' ? 1 : 0,
+          borderColor: cfg.border,
+          paddingVertical: sz.paddingVertical,
+        },
+        disabled && { opacity: 0.6 },
+        style,
+      ]}
     >
       {loading ? (
-        <ActivityIndicator color={textColor || '#fff'} size="small" />
+        <ActivityIndicator color={text} size="small" />
       ) : (
-        <Text style={{ color: disabled ? colors.mutedForeground : textColor || '#fff', fontSize: 14, fontWeight: '700' }}>{label}</Text>
+        <Text style={{ color: text, fontSize: sz.fontSize, fontWeight: '700' }}>{label}</Text>
       )}
     </TouchableOpacity>
   );
