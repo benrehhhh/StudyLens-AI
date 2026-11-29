@@ -105,7 +105,7 @@ export const MainAppContent: React.FC = () => {
     { icon: Layers, label: "Flashcards", path: "/flashcards" },
     { icon: TrendingUp, label: "Student Progress Monitoring", path: "/analytics" },
     { icon: FileText, label: "Reports & Analytics", path: "/reports" },
-    { icon: Bell, label: "Class Announcements", path: "/announcements" },
+    { icon: Bell, label: "Announcements", path: "/announcements" },
   ];
 
   const adminMenuItems: MenuItem[] = [
