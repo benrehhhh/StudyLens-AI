@@ -89,6 +89,8 @@ export interface SavedQuizProgress {
   totalQuestions: number;
   lastUpdated: string;
   savedQuiz: unknown;
+  layoutMode?: 'single' | 'scroll' | 'paged';
+  questionsPerPage?: number;
 }
 
 export const getQuizProgresses = async (userId: string): Promise<SavedQuizProgress[]> => {

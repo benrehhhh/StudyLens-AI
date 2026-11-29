@@ -1,7 +1,7 @@
 import { CheckCircle2, XCircle } from "lucide-react";
 import { motion } from "motion/react";
 import { CountUp } from "../../../components/ui/count-up";
-import type { Quiz, QuizAttempt } from "../../../types";
+import type { Quiz, QuizAttempt, QuizFeedbackItem } from "../../../types";
 import { feedbackCorrectText, feedbackUserAnswerText } from "./assessmentUtils";
 
 interface CompletedAttemptViewProps {
@@ -68,6 +68,20 @@ function Confetti() {
 }
 
 export function CompletedAttemptView({ completedAttempt, activeQuiz, returnTo, onBack }: CompletedAttemptViewProps) {
+  // Questions are shuffled per attempt, but the grader returns feedback in the
+  // quiz's stored order. Reorder feedback to match the order the student saw.
+  const orderedFeedback: QuizFeedbackItem[] = (() => {
+    const feedback = completedAttempt.feedback || [];
+    if (feedback.length === 0) return feedback;
+    const byId = new Map(feedback.map((fb) => [fb.questionId, fb]));
+    const ordered = activeQuiz.questions
+      .map((q) => byId.get(q.id))
+      .filter((fb): fb is QuizFeedbackItem => Boolean(fb));
+    const used = new Set(ordered.map((fb) => fb.questionId));
+    const extras = feedback.filter((fb) => !used.has(fb.questionId));
+    return [...ordered, ...extras];
+  })();
+
   return (
     <div className="bg-card p-6 rounded-2xl border border-border shadow-xs space-y-6">
       <div className="relative text-center space-y-3 border-b border-border pb-5">
@@ -86,7 +100,7 @@ export function CompletedAttemptView({ completedAttempt, activeQuiz, returnTo, o
 
       <div className="space-y-4">
         <h3 className="text-sm font-bold text-foreground">Question Feedback & Explanations</h3>
-        {completedAttempt.feedback?.map((fb, idx) => (
+        {orderedFeedback.map((fb, idx) => (
           <div
             key={idx}
             style={{ animationDelay: `${Math.min(idx, 10) * 40}ms`, animationFillMode: "both" }}
@@ -112,7 +126,10 @@ export function CompletedAttemptView({ completedAttempt, activeQuiz, returnTo, o
             {fb.userAnswer !== undefined && fb.userAnswer !== null && (
               <p className="text-muted-foreground">
                 <strong className="text-foreground">Your answer:</strong>{" "}
-                {feedbackUserAnswerText(fb, activeQuiz.questions[idx])}
+                {feedbackUserAnswerText(
+                  fb,
+                  activeQuiz.questions.find((q) => q.id === fb.questionId)
+                )}
               </p>
             )}
             {feedbackCorrectText(fb) && (

@@ -352,8 +352,8 @@ export function DashboardLayout({
               </Button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-88 sm:w-96 bg-card border border-border rounded-2xl shadow-2xl p-4 z-50 space-y-3 animate-in fade-in zoom-in-95">
-                  <div className="flex items-center justify-between pb-3 border-b border-border">
+                <div className="fixed left-3 right-3 top-16 z-50 flex max-h-[calc(100vh-5rem)] flex-col overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-2xl animate-in fade-in zoom-in-95 sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96">
+                  <div className="flex shrink-0 items-center justify-between pb-3 border-b border-border">
                     <div className="flex items-center space-x-2">
                       <Bell className="w-4 h-4 text-primary" />
                       <h3 className="text-sm font-bold text-foreground">Notifications</h3>
@@ -363,7 +363,7 @@ export function DashboardLayout({
                     </span>
                   </div>
 
-                  <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                  <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
                     {notifications.length === 0 ? (
                       <p className="text-xs text-muted-foreground text-center py-6">No notifications yet.</p>
                     ) : (
@@ -377,7 +377,7 @@ export function DashboardLayout({
                             className={`p-3 rounded-xl border text-xs space-y-2 transition-all cursor-pointer group bg-muted/30 border-border/80 opacity-80 hover:opacity-100 hover:bg-muted/60`}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-foreground truncate group-hover:text-primary transition-colors">
+                              <span className="min-w-0 flex-1 font-bold text-foreground truncate group-hover:text-primary transition-colors">
                                 {a.title}
                               </span>
                               <div className="flex items-center space-x-1 shrink-0">
@@ -393,7 +393,7 @@ export function DashboardLayout({
                               </span>
                             )}
 
-                            <p className="text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">
+                            <p className="text-[11px] text-muted-foreground line-clamp-2 break-words leading-relaxed">
                               {a.content}
                             </p>
 
@@ -409,7 +409,7 @@ export function DashboardLayout({
                       )}
                     </div>
 
-                    <div className="pt-2 border-t border-border">
+                    <div className="shrink-0 pt-2 border-t border-border">
                       <button
                         onClick={() => {
                           setNotifOpen(false);

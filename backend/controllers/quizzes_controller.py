@@ -352,7 +352,12 @@ def _public_quiz_payload(quiz, requester_role):
     d = quiz.to_dict()
     if requester_role == "student" and quiz.quiz_type == "teacher":
         d["questions"] = [
-            {k: v for k, v in q.items() if k not in ("correctAnswer", "explanation")}
+            {
+                **{k: v for k, v in q.items() if k not in ("correctAnswer", "explanation")},
+                # Non-sensitive hint so the client can render a multi-select
+                # question correctly without revealing which options are right.
+                "multipleCorrect": isinstance(q.get("correctAnswer"), list),
+            }
             for q in (d.get("questions") or [])
         ]
     return d

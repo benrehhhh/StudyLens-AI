@@ -16,7 +16,7 @@ import {
   Pencil,
   Download,
 } from 'lucide-react-native';
-import { fetchQuizzes, fetchSubjects, submitQuizAttempt, updateQuiz, deleteQuiz, createQuiz, fetchQuizHint, downloadQuizPdf, Quiz, QuizQuestion, Subject, DifficultyLevel, QuizAttempt } from '../services/api';
+import { fetchQuizzes, fetchSubjects, submitQuizAttempt, updateQuiz, deleteQuiz, createQuiz, fetchQuizHint, downloadQuizPdf, shuffleQuestions, isQuestionAnswered, Quiz, QuizQuestion, Subject, DifficultyLevel, QuizAttempt } from '../services/api';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -115,6 +115,8 @@ export default function AssessmentsScreen({
   const [autoSubmitted, setAutoSubmitted] = useState(false);
   const [result, setResult] = useState<FinishedResult | null>(null);
   const [confirmExit, setConfirmExit] = useState(false);
+  const [layoutMode, setLayoutMode] = useState<'single' | 'scroll' | 'paged'>('single');
+  const [questionsPerPage, setQuestionsPerPage] = useState(3);
 
   const [editingQuiz, setEditingQuiz] = useState<Quiz | null>(null);
   const [eqTitle, setEqTitle] = useState('');
@@ -461,12 +463,6 @@ export default function AssessmentsScreen({
   const activeQuestions = activeQuiz?.questions || [];
   const totalQuestions = activeQuestions.length;
   const question: QuizQuestion | undefined = activeQuestions[currentIndex];
-  const questionHintKey = question
-    ? `${activeQuiz?.id ?? 'quiz'}:${question.id || currentIndex}`
-    : '';
-  const currentHint = questionHintKey ? hintsByQuestion[questionHintKey] : undefined;
-  const currentHintError = questionHintKey ? hintErrorsByQuestion[questionHintKey] : undefined;
-  const isCurrentHintLoading = questionHintKey !== '' && hintLoadingFor === questionHintKey;
 
   const attemptsExhausted = (q: Quiz): boolean => {
     const allowed = q.attemptsAllowed || 0;
@@ -501,7 +497,13 @@ export default function AssessmentsScreen({
       showToast('The deadline for this quiz has passed. It has been recorded as Missing.', 'error');
       return;
     }
-    setActiveQuiz(q);
+    // Shuffle question order once per attempt. Resume restores the previously
+    // shuffled order stored with the saved progress.
+    setActiveQuiz(
+      resumeFrom
+        ? ((resumeFrom.savedQuiz as Quiz) || q)
+        : { ...q, questions: shuffleQuestions(q.questions) }
+    );
     setQuizFinished(false);
     setResult(null);
     setHintsByQuestion({});
@@ -514,12 +516,16 @@ export default function AssessmentsScreen({
       setAnswers((resumeFrom.userAnswers || {}) as Record<number, AnswerValue>);
       answersRef.current = (resumeFrom.userAnswers || {}) as Record<number, AnswerValue>;
       setSecondsLeft(resumeFrom.timeLeft ?? (q.timeLimitMinutes || 15) * 60);
+      setLayoutMode(resumeFrom.layoutMode || 'single');
+      setQuestionsPerPage(resumeFrom.questionsPerPage || 3);
     } else {
       setCurrentIndex(0);
       setAnswers({});
       answersRef.current = {};
       setTextInput({});
       setSecondsLeft((q.timeLimitMinutes || 15) * 60);
+      setLayoutMode('single');
+      setQuestionsPerPage(3);
     }
   };
 
@@ -535,6 +541,8 @@ export default function AssessmentsScreen({
       totalQuestions: activeQuestions.length,
       lastUpdated: new Date().toISOString(),
       savedQuiz: activeQuiz,
+      layoutMode,
+      questionsPerPage,
     });
   };
 
@@ -544,7 +552,7 @@ export default function AssessmentsScreen({
       return () => clearTimeout(t);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentIndex, answers, secondsLeft, activeQuiz, quizFinished]);
+  }, [currentIndex, answers, secondsLeft, activeQuiz, quizFinished, layoutMode, questionsPerPage]);
 
   useEffect(() => {
     if (!activeQuiz || quizFinished) return;
@@ -572,25 +580,28 @@ export default function AssessmentsScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoFinishPending]);
 
-  const handleSelect = (optionIndex: number) => {
-    if (!question) return;
-    if (question.type === 'identification' || question.type === 'short_answer') return;
-    if (Array.isArray(question.correctAnswer)) {
-      const current = Array.isArray(answers[currentIndex]) ? (answers[currentIndex] as number[]) : [];
-      setAnswers((prev) => ({
-        ...prev,
-        [currentIndex]: current.includes(optionIndex)
-          ? current.filter((i) => i !== optionIndex)
-          : [...current, optionIndex],
-      }));
+  const handleSelect = (index: number, optionIndex: number) => {
+    const q = activeQuestions[index];
+    if (!q) return;
+    if (q.type === 'identification' || q.type === 'short_answer') return;
+    if (q.multipleCorrect ?? Array.isArray(q.correctAnswer)) {
+      setAnswers((prev) => {
+        const current = Array.isArray(prev[index]) ? (prev[index] as number[]) : [];
+        return {
+          ...prev,
+          [index]: current.includes(optionIndex)
+            ? current.filter((i) => i !== optionIndex)
+            : [...current, optionIndex],
+        };
+      });
       return;
     }
-    setAnswers((prev) => ({ ...prev, [currentIndex]: optionIndex }));
+    setAnswers((prev) => ({ ...prev, [index]: optionIndex }));
   };
 
-  const handleTextAnswer = (value: string) => {
-    setTextInput((prev) => ({ ...prev, [currentIndex]: value }));
-    setAnswers((prev) => ({ ...prev, [currentIndex]: value }));
+  const handleTextAnswer = (index: number, value: string) => {
+    setTextInput((prev) => ({ ...prev, [index]: value }));
+    setAnswers((prev) => ({ ...prev, [index]: value }));
   };
 
   const optionIndex = (value: AnswerValue): number => {
@@ -795,6 +806,11 @@ export default function AssessmentsScreen({
   };
 
   const goNext = () => {
+    if (!question) return;
+    if (!isQuestionAnswered(question, answers[currentIndex])) {
+      showToast('Please answer this question before continuing.', 'info');
+      return;
+    }
     if (currentIndex + 1 >= totalQuestions) {
       finishQuiz(false);
     } else {
@@ -802,9 +818,47 @@ export default function AssessmentsScreen({
     }
   };
 
-  const getHint = async () => {
-    if (!question) return;
-    const key = questionHintKey;
+  // Paged layout derived values (1-based page number).
+  const perPage = Math.max(1, questionsPerPage);
+  const pageCount = Math.max(1, Math.ceil(totalQuestions / perPage));
+  const currentPage = Math.min(pageCount, Math.floor(currentIndex / perPage) + 1);
+  const pageStart = (currentPage - 1) * perPage;
+  const pageQuestions = activeQuestions.slice(pageStart, pageStart + perPage);
+  const isLastPage = currentPage >= pageCount;
+  const pageHasUnanswered = pageQuestions.some(
+    (q, i) => !isQuestionAnswered(q, answers[pageStart + i])
+  );
+
+  const goPrevPage = () => {
+    if (currentPage <= 1) return;
+    setCurrentIndex(Math.max(0, pageStart - perPage));
+  };
+
+  const goNextPage = () => {
+    if (pageHasUnanswered) {
+      showToast('Answer all questions on this page before continuing.', 'info');
+      return;
+    }
+    setCurrentIndex(Math.min(totalQuestions - 1, pageStart + perPage));
+  };
+
+  const changeLayout = (mode: 'single' | 'scroll' | 'paged') => {
+    setLayoutMode(mode);
+    if (mode === 'paged') {
+      setCurrentIndex((i) => Math.floor(i / perPage) * perPage);
+    }
+  };
+
+  const changeQuestionsPerPage = (next: number) => {
+    const clamped = Math.min(10, Math.max(1, Math.floor(next)));
+    setQuestionsPerPage(clamped);
+    setCurrentIndex((i) => Math.floor(i / clamped) * clamped);
+  };
+
+  const getHint = async (index: number) => {
+    const q = activeQuestions[index];
+    if (!q) return;
+    const key = `${activeQuiz?.id ?? 'quiz'}:${q.id || index}`;
     setHintLoadingFor(key);
     setHintErrorsByQuestion((prev) => {
       if (!(key in prev)) return prev;
@@ -815,10 +869,10 @@ export default function AssessmentsScreen({
 
     try {
       const data = await fetchQuizHint(
-        question.question,
-        question.options || [],
-        question.type,
-        question.topicTag
+        q.question,
+        q.options || [],
+        q.type,
+        q.topicTag
       );
       const hint = typeof data.hint === 'string' ? data.hint.trim() : '';
       if (!hint) {
@@ -834,6 +888,14 @@ export default function AssessmentsScreen({
     } finally {
       setHintLoadingFor((prev) => (prev === key ? null : prev));
     }
+  };
+
+  const requestExit = () => {
+    if (currentUser?.role === 'student' && activeQuiz && activeQuiz.quizType !== 'student') {
+      showToast('You must complete this instructor-assigned quiz before exiting.', 'error');
+      return;
+    }
+    setConfirmExit(true);
   };
 
   const exitQuiz = () => {
@@ -871,6 +933,93 @@ export default function AssessmentsScreen({
   if (loading) return <LoadingView label="Loading assessments..." />;
 
   // ---------------- PLAYER ----------------
+  const renderQuestionBlock = (q: QuizQuestion, index: number) => {
+    const hintKey = `${activeQuiz?.id ?? 'quiz'}:${q.id || index}`;
+    const hint = hintsByQuestion[hintKey];
+    const hintError = hintErrorsByQuestion[hintKey];
+    const hintLoading = hintLoadingFor === hintKey;
+    const isMulti = q.multipleCorrect ?? Array.isArray(q.correctAnswer);
+    const value = answers[index];
+    return (
+      <View key={q.id || index} style={styles.questionBlock}>
+        <View style={styles.questionTop}>
+          <Badge text={typeLabel(q.type)} color={colors.warning} bg={colors.warningSoft} />
+          {q.topicTag && <Badge text={q.topicTag} color={colors.primary} />}
+        </View>
+        <Text style={[styles.questionText, { color: colors.foreground }]}>{q.question}</Text>
+
+        {q.type === 'identification' || q.type === 'short_answer' ? (
+          <View style={{ gap: 10 }}>
+            <TextInput
+              value={textInput[index] ?? (typeof value === 'string' ? value : '')}
+              onChangeText={(v) => handleTextAnswer(index, v)}
+              placeholder="Type your answer..."
+              placeholderTextColor={colors.mutedForeground}
+              style={[styles.answerInput, { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.foreground }]}
+            />
+            {isQuestionAnswered(q, value) && (
+              <Text style={{ color: colors.success, fontSize: 11, fontWeight: '700' }}>Answer recorded</Text>
+            )}
+          </View>
+        ) : (
+          <View style={{ gap: 10 }}>
+            {isMulti && (
+              <Text style={{ color: colors.warning, fontSize: 12, fontWeight: '700' }}>
+                Select all correct answers that apply.
+              </Text>
+            )}
+            {(q.options || []).map((opt, idx) => {
+              const selected = isMulti
+                ? Array.isArray(value) && (value as number[]).includes(idx)
+                : value !== undefined && value !== null && Number(value) === idx;
+              return (
+                <TouchableOpacity
+                  key={idx}
+                  onPress={() => handleSelect(index, idx)}
+                  style={[
+                    styles.optionBtn,
+                    { borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.indigoSoft : colors.card },
+                  ]}
+                >
+                  <Text style={{ color: selected ? colors.primary : colors.foreground, fontSize: 14, fontWeight: '600', flex: 1 }}>
+                    {String.fromCharCode(65 + idx)}. {opt}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
+        <View style={styles.hintZone}>
+          {hint ? (
+            <View style={[styles.hintBox, { backgroundColor: colors.warningSoft, borderColor: colors.warning }]}>
+              <Lightbulb size={15} color={colors.warning} />
+              <Text style={{ color: colors.warning, fontSize: 12, lineHeight: 17, flex: 1 }}>{hint}</Text>
+            </View>
+          ) : activeQuiz?.quizType !== 'teacher' ? (
+            <View>
+              <TouchableOpacity
+                onPress={() => getHint(index)}
+                disabled={hintLoading}
+                style={[styles.hintBtn, hintLoading && { opacity: 0.5 }]}
+              >
+                <Sparkles size={14} color={colors.primary} />
+                <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '600' }}>
+                  {hintLoading ? 'Getting hint...' : 'Get a Hint'}
+                </Text>
+              </TouchableOpacity>
+              {hintError ? (
+                <Text style={{ color: colors.danger, fontSize: 11, lineHeight: 15, marginTop: 4 }}>
+                  {hintError}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+      </View>
+    );
+  };
+
   if (activeQuiz) {
     if (quizFinished && result) {
       return (
@@ -931,6 +1080,16 @@ export default function AssessmentsScreen({
       );
     }
 
+    const answeredCount = activeQuestions.filter((q, i) =>
+      isQuestionAnswered(q, answers[i])
+    ).length;
+    const progressPercent =
+      layoutMode === 'paged'
+        ? (currentPage / pageCount) * 100
+        : layoutMode === 'scroll'
+          ? (totalQuestions > 0 ? (answeredCount / totalQuestions) * 100 : 0)
+          : ((currentIndex + 1) / Math.max(totalQuestions, 1)) * 100;
+
     return (
       <View style={[styles.flex, { backgroundColor: colors.background }]}>
         <ScrollView contentContainerStyle={styles.playerWrap}>
@@ -939,128 +1098,163 @@ export default function AssessmentsScreen({
               {activeQuiz.title}
             </Text>
             <View style={styles.playerMeta}>
-              <Badge text={`Question ${currentIndex + 1} of ${totalQuestions}`} color={colors.primary} />
+              <Badge
+                text={
+                  layoutMode === 'paged'
+                    ? `Page ${currentPage} of ${pageCount}`
+                    : layoutMode === 'scroll'
+                      ? `${answeredCount} of ${totalQuestions} answered`
+                      : `Question ${currentIndex + 1} of ${totalQuestions}`
+                }
+                color={colors.primary}
+              />
               <Badge text={formatTime(secondsLeft)} color={secondsLeft <= 60 ? colors.danger : colors.success} bg={secondsLeft <= 60 ? colors.dangerSoft : colors.successSoft} />
             </View>
-            <ProgressBar value={((currentIndex + 1) / totalQuestions) * 100} />
-          </View>
 
-          {question && (
-            <View style={styles.questionBlock}>
-              <View style={styles.questionTop}>
-                <Badge text={typeLabel(question.type)} color={colors.warning} bg={colors.warningSoft} />
-                {question.topicTag && <Badge text={question.topicTag} color={colors.primary} />}
-              </View>
-              <Text style={[styles.questionText, { color: colors.foreground }]}>{question.question}</Text>
-
-              {question.type === 'identification' || question.type === 'short_answer' ? (
-                <View style={{ gap: 10 }}>
-                  <TextInput
-                    value={textInput[currentIndex] || ''}
-                    onChangeText={handleTextAnswer}
-                    placeholder="Type your answer..."
-                    placeholderTextColor={colors.mutedForeground}
-                    style={[styles.answerInput, { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.foreground }]}
-                  />
-                  {answers[currentIndex] !== undefined && (
-                    <Text style={{ color: colors.success, fontSize: 11, fontWeight: '700' }}>Answer recorded - press Next to continue</Text>
-                  )}
-                </View>
-              ) : (
-                <View style={{ gap: 10 }}>
-                  {Array.isArray(question.correctAnswer) && (
-                    <Text style={{ color: colors.warning, fontSize: 12, fontWeight: '700' }}>
-                      Select all correct answers that apply.
-                    </Text>
-                  )}
-                  {(question.options || []).map((opt, idx) => {
-                    const isMulti = Array.isArray(question.correctAnswer);
-                    const current = isMulti && Array.isArray(answers[currentIndex])
-                      ? (answers[currentIndex] as number[])
-                      : [];
-                    const selected = isMulti
-                      ? current.includes(idx)
-                      : answers[currentIndex] !== undefined && Number(answers[currentIndex]) === idx;
-                    return (
-                      <TouchableOpacity
-                        key={idx}
-                        onPress={() => handleSelect(idx)}
-                        style={[
-                          styles.optionBtn,
-                          { borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.indigoSoft : colors.card },
-                        ]}
-                      >
-                        <Text style={{ color: selected ? colors.primary : colors.foreground, fontSize: 14, fontWeight: '600', flex: 1 }}>
-                          {String.fromCharCode(65 + idx)}. {opt}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              )}
-
-              <View style={styles.hintZone}>
-                {currentHint ? (
-                  <View style={[styles.hintBox, { backgroundColor: colors.warningSoft, borderColor: colors.warning }]}>
-                    <Lightbulb size={15} color={colors.warning} />
-                    <Text style={{ color: colors.warning, fontSize: 12, lineHeight: 17, flex: 1 }}>{currentHint}</Text>
-                  </View>
-                ) : activeQuiz.quizType !== 'teacher' ? (
-                  <View>
+            <View style={styles.layoutRow}>
+              {([
+                { mode: 'single', label: 'One' },
+                { mode: 'scroll', label: 'Scroll' },
+                { mode: 'paged', label: 'Pages' },
+              ] as const).map(({ mode, label }) => (
+                <TouchableOpacity
+                  key={mode}
+                  onPress={() => changeLayout(mode)}
+                  style={[
+                    styles.layoutChip,
+                    {
+                      backgroundColor: layoutMode === mode ? colors.primary : colors.card,
+                      borderColor: layoutMode === mode ? colors.primary : colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: layoutMode === mode ? '#fff' : colors.mutedForeground, fontSize: 11, fontWeight: '700' }}>
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+              {layoutMode === 'paged' && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
+                  <Text style={{ color: colors.mutedForeground, fontSize: 11, fontWeight: '600' }}>Per page</Text>
+                  {[1, 2, 3, 5, 10].map((n) => (
                     <TouchableOpacity
-                      onPress={getHint}
-                      disabled={isCurrentHintLoading}
-                      style={[styles.hintBtn, isCurrentHintLoading && { opacity: 0.5 }]}
+                      key={n}
+                      onPress={() => changeQuestionsPerPage(n)}
+                      style={[
+                        styles.layoutChip,
+                        {
+                          backgroundColor: questionsPerPage === n ? colors.primary : colors.card,
+                          borderColor: questionsPerPage === n ? colors.primary : colors.border,
+                        },
+                      ]}
                     >
-                      <Sparkles size={14} color={colors.primary} />
-                      <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '600' }}>
-                        {isCurrentHintLoading ? 'Getting hint...' : 'Get a Hint'}
+                      <Text style={{ color: questionsPerPage === n ? '#fff' : colors.mutedForeground, fontSize: 11, fontWeight: '700' }}>
+                        {n}
                       </Text>
                     </TouchableOpacity>
-                    {currentHintError ? (
-                      <Text style={{ color: colors.danger, fontSize: 11, lineHeight: 15, marginTop: 4 }}>
-                        {currentHintError}
-                      </Text>
-                    ) : null}
-                  </View>
-                ) : null}
-              </View>
+                  ))}
+                </View>
+              )}
+            </View>
+
+            <ProgressBar value={progressPercent} />
+          </View>
+
+          {layoutMode === 'scroll' && (
+            <View style={{ gap: 18 }}>
+              {activeQuestions.map((q, idx) => renderQuestionBlock(q, idx))}
             </View>
           )}
 
-          <View style={styles.playerNav}>
-            <TouchableOpacity
-              onPress={goPrev}
-              disabled={currentIndex === 0}
-              style={[styles.navCircle, { borderColor: colors.border }, currentIndex === 0 && { opacity: 0.35 }]}
-            >
-              <ChevronLeft size={20} color={colors.foreground} />
-            </TouchableOpacity>
-            <View style={{ flex: 1 }} />
-            <TouchableOpacity onPress={() => {
-              if (currentUser?.role === 'student' && activeQuiz && activeQuiz.quizType !== 'student') {
-                showToast('You must complete this instructor-assigned quiz before exiting.', 'error');
-                return;
-              }
-              setConfirmExit(true);
-            }} style={[styles.exitBtn, { borderColor: colors.border }]}>
-              <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: '700' }}>Save & Exit</Text>
-            </TouchableOpacity>
-            {answers[currentIndex] !== undefined ? (
-              <TouchableOpacity onPress={goNext} style={[styles.nextBtn, { backgroundColor: colors.primary }]}>
-                <Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>{currentIndex + 1 >= totalQuestions ? 'Finish Quiz' : 'Next Question'}</Text>
-                <ChevronRight size={18} color="#fff" />
+          {layoutMode === 'paged' && (
+            <View style={{ gap: 18 }}>
+              {pageQuestions.map((q, i) => renderQuestionBlock(q, pageStart + i))}
+            </View>
+          )}
+
+          {layoutMode === 'single' && question && renderQuestionBlock(question, currentIndex)}
+
+          {layoutMode === 'scroll' ? (
+            <View style={styles.playerNav}>
+              <Text style={{ color: colors.mutedForeground, fontSize: 11, fontWeight: '600', flex: 1 }}>
+                {totalQuestions - answeredCount > 0
+                  ? `${totalQuestions - answeredCount} left unanswered`
+                  : 'All questions answered'}
+              </Text>
+              <TouchableOpacity onPress={requestExit} style={[styles.exitBtn, { borderColor: colors.border }]}>
+                <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: '700' }}>Save & Exit</Text>
               </TouchableOpacity>
-            ) : (
+              <TouchableOpacity onPress={() => finishQuiz(false)} style={[styles.nextBtn, { backgroundColor: colors.success }]}>
+                <Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>Submit Quiz</Text>
+              </TouchableOpacity>
+            </View>
+          ) : layoutMode === 'paged' ? (
+            <View style={styles.playerNav}>
               <TouchableOpacity
-                onPress={currentIndex >= totalQuestions - 1 ? () => finishQuiz(true) : goNext}
-                style={[styles.nextBtn, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}
+                onPress={goPrevPage}
+                disabled={currentPage <= 1}
+                style={[styles.navCircle, { borderColor: colors.border }, currentPage <= 1 && { opacity: 0.35 }]}
               >
-                <Text style={{ color: colors.mutedForeground, fontSize: 13, fontWeight: '700' }}>Next</Text>
-                <ChevronRight size={18} color={colors.mutedForeground} />
+                <ChevronLeft size={20} color={colors.foreground} />
               </TouchableOpacity>
-            )}
-          </View>
+              <View style={{ flex: 1 }} />
+              <TouchableOpacity onPress={requestExit} style={[styles.exitBtn, { borderColor: colors.border }]}>
+                <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: '700' }}>Save & Exit</Text>
+              </TouchableOpacity>
+              {isLastPage ? (
+                <TouchableOpacity onPress={() => finishQuiz(false)} style={[styles.nextBtn, { backgroundColor: colors.success }]}>
+                  <Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>Finish Quiz</Text>
+                  <ChevronRight size={18} color="#fff" />
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  onPress={goNextPage}
+                  style={[
+                    styles.nextBtn,
+                    pageHasUnanswered
+                      ? { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }
+                      : { backgroundColor: colors.primary },
+                  ]}
+                >
+                  <Text style={{ color: pageHasUnanswered ? colors.mutedForeground : '#fff', fontSize: 13, fontWeight: '700' }}>Next Page</Text>
+                  <ChevronRight size={18} color={pageHasUnanswered ? colors.mutedForeground : '#fff'} />
+                </TouchableOpacity>
+              )}
+            </View>
+          ) : (
+            <View style={styles.playerNav}>
+              <TouchableOpacity
+                onPress={goPrev}
+                disabled={currentIndex === 0}
+                style={[styles.navCircle, { borderColor: colors.border }, currentIndex === 0 && { opacity: 0.35 }]}
+              >
+                <ChevronLeft size={20} color={colors.foreground} />
+              </TouchableOpacity>
+              <View style={{ flex: 1 }} />
+              <TouchableOpacity onPress={requestExit} style={[styles.exitBtn, { borderColor: colors.border }]}>
+                <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: '700' }}>Save & Exit</Text>
+              </TouchableOpacity>
+              {currentIndex + 1 >= totalQuestions ? (
+                <TouchableOpacity onPress={() => finishQuiz(false)} style={[styles.nextBtn, { backgroundColor: colors.success }]}>
+                  <Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>Finish Quiz</Text>
+                  <ChevronRight size={18} color="#fff" />
+                </TouchableOpacity>
+              ) : question && isQuestionAnswered(question, answers[currentIndex]) ? (
+                <TouchableOpacity onPress={goNext} style={[styles.nextBtn, { backgroundColor: colors.primary }]}>
+                  <Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>Next Question</Text>
+                  <ChevronRight size={18} color="#fff" />
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  onPress={goNext}
+                  style={[styles.nextBtn, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}
+                >
+                  <Text style={{ color: colors.mutedForeground, fontSize: 13, fontWeight: '700' }}>Next</Text>
+                  <ChevronRight size={18} color={colors.mutedForeground} />
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
         </ScrollView>
 
         <Modal visible={confirmExit} onClose={() => setConfirmExit(false)} title="Exit Quiz?" subtitle="Your progress will be saved and you can resume anytime.">
@@ -1941,6 +2135,8 @@ const styles = StyleSheet.create({
   playerWrap: { padding: 16, paddingBottom: 40, gap: 18 },
   playerHead: { gap: 10 },
   playerMeta: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
+  layoutRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  layoutChip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
   questionBlock: { gap: 16 },
   questionTop: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   questionText: { fontSize: 23, fontWeight: '800', lineHeight: 31 },

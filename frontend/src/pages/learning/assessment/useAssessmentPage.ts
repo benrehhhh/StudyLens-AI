@@ -11,15 +11,35 @@ import {
   isQuizOverdue,
   normalizeQuestionForEdit,
   validateQuizQuestion,
+  shuffleQuestions,
+  isQuestionAnswered,
+  DEFAULT_QUESTIONS_PER_PAGE,
+  MIN_QUESTIONS_PER_PAGE,
+  MAX_QUESTIONS_PER_PAGE,
   type SavedQuizProgress,
+  type QuizLayoutMode,
 } from "./assessmentUtils";
+
+// Reads the latest autosaved attempt straight from storage. The in-memory
+// savedProgresses map can lag behind while a quiz is being taken (autosave
+// writes to storage without touching state), so this is the authoritative
+// source when deciding whether a deep-linked quiz should resume.
+function readSavedProgress(userId: string, quizId: string): SavedQuizProgress | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(`studylens_quiz_progress_${userId}_${quizId}`);
+    return raw ? (JSON.parse(raw) as SavedQuizProgress) : null;
+  } catch {
+    return null;
+  }
+}
 
 export function useAssessmentPage() {
   const { currentUser } = useAuth();
   const canManageCourseQuizzes = currentUser?.role === "teacher";
   const { showToast } = useToast();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const initialQuizId = searchParams.get("quizId");
   const returnTo = searchParams.get("returnTo");
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
@@ -85,9 +105,12 @@ export function useAssessmentPage() {
   // Active Quiz Taking State
   const [currentQIndex, setCurrentQIndex] = useState(0);
   const [userAnswers, setUserAnswers] = useState<Record<string, unknown>>({});
+  const [quizLayout, setQuizLayout] = useState<QuizLayoutMode>("single");
+  const [questionsPerPage, setQuestionsPerPage] = useState<number>(DEFAULT_QUESTIONS_PER_PAGE);
   const [timeLeft, setTimeLeft] = useState<number>(15 * 60); // 15 mins in seconds
   const [targetEndTime, setTargetEndTime] = useState<number | null>(null);
   const autoSubmitFiredRef = useRef(false);
+  const autoStartedQuizIdRef = useRef<string | null>(null);
   const [hintsByQuestion, setHintsByQuestion] = useState<Record<string, string>>({});
   const [hintErrorsByQuestion, setHintErrorsByQuestion] = useState<Record<string, string>>({});
   const [hintLoadingFor, setHintLoadingFor] = useState<string | null>(null);
@@ -136,12 +159,14 @@ export function useAssessmentPage() {
     autoSubmitFiredRef.current = false;
     const userId = currentUser?.id || "guest";
     const storageKey = `studylens_quiz_progress_${userId}_${quiz.id}`;
-    const saved = savedProgresses[quiz.id];
+    const saved = savedProgresses[quiz.id] ?? readSavedProgress(userId, quiz.id);
 
     if (resume && saved) {
       setActiveQuiz(saved.savedQuiz || quiz);
       setCurrentQIndex(saved.currentQIndex || 0);
       setUserAnswers(saved.userAnswers || {});
+      setQuizLayout(saved.layoutMode || "single");
+      setQuestionsPerPage(saved.questionsPerPage || DEFAULT_QUESTIONS_PER_PAGE);
 
       let endTime = saved.targetEndTime;
       if (!endTime) {
@@ -159,6 +184,10 @@ export function useAssessmentPage() {
       // Starting fresh - clear previous saved progress for this quiz
       localStorage.removeItem(storageKey);
       setSavedProgresses((prev) => {
+        // Return the same reference when there is nothing to delete so the
+        // state (and the handleStartQuiz identity) stays stable; otherwise the
+        // catalog fetch effect re-runs on every fresh start.
+        if (!(quiz.id in prev)) return prev;
         const copy = { ...prev };
         delete copy[quiz.id];
         return copy;
@@ -167,9 +196,13 @@ export function useAssessmentPage() {
       const durationSeconds = (quiz.timeLimitMinutes || 15) * 60;
       const endTime = Date.now() + durationSeconds * 1000;
 
-      setActiveQuiz(quiz);
+      // Shuffle question order once per attempt. The shuffled quiz is what gets
+      // persisted in saved progress, so a resume keeps the same order.
+      setActiveQuiz({ ...quiz, questions: shuffleQuestions(quiz.questions) });
       setCurrentQIndex(0);
       setUserAnswers({});
+      setQuizLayout("single");
+      setQuestionsPerPage(DEFAULT_QUESTIONS_PER_PAGE);
       setTargetEndTime(endTime);
       setTimeLeft(durationSeconds);
     }
@@ -193,14 +226,6 @@ export function useAssessmentPage() {
         if (qRes.ok && isSubscribed) {
           const qData = await qRes.json();
           setQuizzes(qData);
-          if (initialQuizId) {
-            const target = qData.find((q: Quiz) => q.id === initialQuizId);
-            if (target) {
-              // Route through the same entry path as a manual open so the real
-              // time limit applies and the countdown actually starts.
-              handleStartQuiz(target);
-            }
-          }
         }
         if (sRes.ok && isSubscribed) {
           const sData = await sRes.json();
@@ -215,7 +240,24 @@ export function useAssessmentPage() {
     return () => {
       isSubscribed = false;
     };
-  }, [currentUser?.id, currentUser?.role, initialQuizId, handleStartQuiz]);
+  }, [currentUser?.id, currentUser?.role]);
+
+  // Deep-link auto-start: opening /assessments?quizId=... (from My Subjects,
+  // notifications, etc.) launches the quiz once. It resumes an unexpired saved
+  // attempt instead of restarting it, so any page remount continues the same
+  // countdown (targetEndTime) and keeps the student's answers. Fetching data
+  // never starts a quiz; only this effect does.
+  useEffect(() => {
+    if (!initialQuizId || quizzes.length === 0) return;
+    const target = quizzes.find((q) => q.id === initialQuizId);
+    if (!target || autoStartedQuizIdRef.current === target.id) return;
+    autoStartedQuizIdRef.current = target.id;
+
+    const userId = currentUser?.id || "guest";
+    const saved = savedProgresses[target.id] ?? readSavedProgress(userId, target.id);
+    const canResume = Boolean(saved && saved.targetEndTime && saved.targetEndTime > Date.now());
+    handleStartQuiz(target, canResume);
+  }, [initialQuizId, quizzes, savedProgresses, currentUser?.id, handleStartQuiz]);
 
   // Submit Quiz Handler
   const handleSubmitQuiz = useCallback(async () => {
@@ -282,13 +324,22 @@ export function useAssessmentPage() {
             : q
         )
       );
+
+      // Drop the deep-link param so a later remount cannot auto-restart a quiz
+      // that has already been submitted.
+      setSearchParams((prev) => {
+        if (!prev.has("quizId")) return prev;
+        const next = new URLSearchParams(prev);
+        next.delete("quizId");
+        return next;
+      }, { replace: true });
     } catch (err) {
       console.error("Submit quiz error:", err);
       setSubmitError(`Could not submit your assessment. ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setIsSubmitting(false);
     }
-  }, [activeQuiz, currentUser, userAnswers]);
+  }, [activeQuiz, currentUser, userAnswers, setSearchParams]);
 
   // Timer effect: remaining seconds are computed against targetEndTime so the
   // countdown keeps running even if the component re-renders.
@@ -328,10 +379,12 @@ export function useAssessmentPage() {
         totalQuestions: activeQuiz.questions.length,
         lastUpdated: Date.now(),
         savedQuiz: activeQuiz,
+        layoutMode: quizLayout,
+        questionsPerPage,
       };
       localStorage.setItem(storageKey, JSON.stringify(progressData));
     }
-  }, [activeQuiz, currentQIndex, userAnswers, timeLeft, targetEndTime, completedAttempt, currentUser?.id]);
+  }, [activeQuiz, currentQIndex, userAnswers, timeLeft, targetEndTime, completedAttempt, currentUser?.id, quizLayout, questionsPerPage]);
 
   const handleDiscardProgress = (quizId: string) => {
     const userId = currentUser?.id || "guest";
@@ -418,6 +471,64 @@ export function useAssessmentPage() {
       setHintLoadingFor((prev) => (prev === key ? null : prev));
     }
   };
+
+  // Layout switching. When entering paged mode we snap the anchor index to the
+  // start of the page containing the current question.
+  const handleLayoutChange = useCallback((mode: QuizLayoutMode) => {
+    setQuizLayout(mode);
+    if (mode === "paged") {
+      setCurrentQIndex((prev) => {
+        const perPage = Math.max(MIN_QUESTIONS_PER_PAGE, questionsPerPage);
+        return Math.floor(prev / perPage) * perPage;
+      });
+    }
+  }, [questionsPerPage]);
+
+  const handleQuestionsPerPageChange = useCallback((next: number) => {
+    const clamped = Math.min(
+      MAX_QUESTIONS_PER_PAGE,
+      Math.max(MIN_QUESTIONS_PER_PAGE, Math.floor(next))
+    );
+    setQuestionsPerPage(clamped);
+    setCurrentQIndex((prev) => Math.floor(prev / clamped) * clamped);
+  }, []);
+
+  // Gated navigation: the student cannot advance past an unanswered question.
+  const handleNextQuestion = useCallback(() => {
+    if (!activeQuiz) return;
+    const question = activeQuiz.questions[currentQIndex];
+    if (question && !isQuestionAnswered(question, userAnswers[question.id])) {
+      showToast("Please answer this question before continuing.", "info");
+      return;
+    }
+    setCurrentQIndex((prev) => Math.min(activeQuiz.questions.length - 1, prev + 1));
+  }, [activeQuiz, currentQIndex, userAnswers, showToast]);
+
+  const handlePreviousQuestion = useCallback(() => {
+    setCurrentQIndex((prev) => Math.max(0, prev - 1));
+  }, []);
+
+  const handleNextPage = useCallback(() => {
+    if (!activeQuiz) return;
+    const perPage = Math.max(MIN_QUESTIONS_PER_PAGE, questionsPerPage);
+    const pageStart = Math.floor(currentQIndex / perPage) * perPage;
+    const pageQuestions = activeQuiz.questions.slice(pageStart, pageStart + perPage);
+    const hasUnanswered = pageQuestions.some(
+      (q) => !isQuestionAnswered(q, userAnswers[q.id])
+    );
+    if (hasUnanswered) {
+      showToast("Answer all questions on this page before continuing.", "info");
+      return;
+    }
+    setCurrentQIndex(Math.min(activeQuiz.questions.length - 1, pageStart + perPage));
+  }, [activeQuiz, currentQIndex, questionsPerPage, userAnswers, showToast]);
+
+  const handlePreviousPage = useCallback(() => {
+    if (!activeQuiz) return;
+    const perPage = Math.max(MIN_QUESTIONS_PER_PAGE, questionsPerPage);
+    const pageStart = Math.floor(currentQIndex / perPage) * perPage;
+    setCurrentQIndex(Math.max(0, pageStart - perPage));
+  }, [activeQuiz, currentQIndex, questionsPerPage]);
 
   const handleOpenEditModal = (quiz: Quiz) => {
     setEditingQuiz(quiz);
@@ -633,6 +744,16 @@ export function useAssessmentPage() {
     return true;
   });
 
+  // Derived paged-layout values (1-based page number).
+  const questionsPerPageSafe = Math.max(MIN_QUESTIONS_PER_PAGE, questionsPerPage);
+  const pageCount = activeQuiz
+    ? Math.max(1, Math.ceil(activeQuiz.questions.length / questionsPerPageSafe))
+    : 1;
+  const currentPage = activeQuiz
+    ? Math.min(pageCount, Math.floor(currentQIndex / questionsPerPageSafe) + 1)
+    : 1;
+  const isLastPage = currentPage >= pageCount;
+
   return {
     currentUser,
     canManageCourseQuizzes,
@@ -689,6 +810,17 @@ export function useAssessmentPage() {
     currentQIndex,
     setCurrentQIndex,
     userAnswers,
+    quizLayout,
+    questionsPerPage,
+    pageCount,
+    currentPage,
+    isLastPage,
+    handleLayoutChange,
+    handleQuestionsPerPageChange,
+    handleNextQuestion,
+    handlePreviousQuestion,
+    handleNextPage,
+    handlePreviousPage,
     timeLeft,
     hintsByQuestion,
     hintErrorsByQuestion,

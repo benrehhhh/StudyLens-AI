@@ -61,6 +61,7 @@ export interface QuizQuestion {
   type: AssessmentType;
   options?: string[];
   correctAnswer: number | string | number[];
+  multipleCorrect?: boolean; // server hint; correctAnswer is stripped for students
   explanation?: string;
   bloomsLevel?: string;
   difficulty: DifficultyLevel;

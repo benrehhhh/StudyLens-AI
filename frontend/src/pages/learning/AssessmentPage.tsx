@@ -72,8 +72,18 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
     setEditScrollTick,
     markEditDirty,
     currentQIndex,
-    setCurrentQIndex,
     userAnswers,
+    quizLayout,
+    questionsPerPage,
+    pageCount,
+    currentPage,
+    isLastPage,
+    handleLayoutChange,
+    handleQuestionsPerPageChange,
+    handleNextQuestion,
+    handlePreviousQuestion,
+    handleNextPage,
+    handlePreviousPage,
     timeLeft,
     hintsByQuestion,
     hintErrorsByQuestion,
@@ -119,8 +129,17 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
           hintLoadingFor={hintLoadingFor}
           submitError={submitError}
           isSubmitting={isSubmitting}
-          onPrevious={() => setCurrentQIndex((prev) => Math.max(0, prev - 1))}
-          onNext={() => setCurrentQIndex((prev) => prev + 1)}
+          quizLayout={quizLayout}
+          questionsPerPage={questionsPerPage}
+          pageCount={pageCount}
+          currentPage={currentPage}
+          isLastPage={isLastPage}
+          onLayoutChange={handleLayoutChange}
+          onQuestionsPerPageChange={handleQuestionsPerPageChange}
+          onPrevious={handlePreviousQuestion}
+          onNext={handleNextQuestion}
+          onPreviousPage={handlePreviousPage}
+          onNextPage={handleNextPage}
           onSubmit={handleSubmitQuiz}
           onSelectAnswer={handleSelectAnswer}
           onToggleMultiAnswer={handleToggleMultiAnswer}

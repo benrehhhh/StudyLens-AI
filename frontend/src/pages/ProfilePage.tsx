@@ -704,9 +704,9 @@ export const ProfilePage: React.FC = () => {
           recentActivity.map((log) => (
             <div key={log.id} className="flex items-start gap-3 p-3 rounded-xl bg-muted/30 border border-border">
               <Activity className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-foreground">{actionLabel(log.action)}</p>
-                <p className="text-[10px] text-muted-foreground truncate">{log.details || actionLabel(log.action)}</p>
+                <p className="text-[10px] text-muted-foreground break-words">{log.details || actionLabel(log.action)}</p>
                 <RelativeTime iso={log.timestamp} />
               </div>
             </div>

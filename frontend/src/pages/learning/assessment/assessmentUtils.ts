@@ -11,6 +11,12 @@ export const CORRECT_ANSWER_CHIP_CLASS = "bg-green-500/10 dark:bg-green-500/20 t
 export const FIXED_PASS_PERCENTAGE = 75;
 export const FIXED_DIFFICULTY = "medium";
 
+// How the active quiz is presented to the student while taking it.
+export type QuizLayoutMode = "single" | "scroll" | "paged";
+export const DEFAULT_QUESTIONS_PER_PAGE = 3;
+export const MIN_QUESTIONS_PER_PAGE = 1;
+export const MAX_QUESTIONS_PER_PAGE = 10;
+
 export interface SavedQuizProgress {
   quizId: string;
   quizTitle: string;
@@ -22,6 +28,40 @@ export interface SavedQuizProgress {
   totalQuestions: number;
   lastUpdated: number;
   savedQuiz: Quiz;
+  layoutMode?: QuizLayoutMode; // presentation chosen while taking the quiz
+  questionsPerPage?: number; // used by the "paged" layout
+}
+
+// Fisher-Yates shuffle that returns a new array (never mutates the input).
+export function shuffleQuestions<T>(items: T[]): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+// True when the student has supplied a usable answer for a question. Used to
+// gate "Next" navigation: text answers must be non-empty, multi-select needs at
+// least one option, and single-choice/true-false need a selected value.
+export function isQuestionAnswered(
+  q: Pick<QuizQuestion, "type" | "options" | "correctAnswer" | "multipleCorrect">,
+  answer: unknown
+): boolean {
+  const type = canonicalQuestionType(q);
+  if (type === "identification") {
+    return typeof answer === "string" && answer.trim() !== "";
+  }
+  // A multi-select answer is an array. Treat any non-empty array as answered so
+  // gating still works for students, whose correctAnswer (and therefore the
+  // array-shaped hint) is stripped by the server.
+  if (Array.isArray(answer)) {
+    return answer.length > 0;
+  }
+  if (typeof answer === "number") return Number.isFinite(answer);
+  if (typeof answer === "string") return answer.trim() !== "";
+  return false;
 }
 
 // ISO timestamp -> value usable by <input type="datetime-local"> in local time.

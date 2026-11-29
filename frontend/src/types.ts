@@ -91,6 +91,7 @@ export interface QuizQuestion {
   type: QuestionType;
   options?: string[];
   correctAnswer: string | number | number[]; // index (or text for identification); array = multiple correct options
+  multipleCorrect?: boolean; // server-provided hint; correctAnswer is stripped for students
   explanation: string;
   bloomsLevel: BloomsTaxonomy;
   difficulty: DifficultyLevel;

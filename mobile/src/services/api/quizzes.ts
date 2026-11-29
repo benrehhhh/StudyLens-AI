@@ -102,7 +102,11 @@ export function shuffleQuizAnswers(quiz: Quiz): Quiz {
           ? 'ABCD'.indexOf(raw.trim().toUpperCase())
           : Number(raw);
       const valid = Number.isInteger(idx) && idx >= 0 && idx < q.options.length;
-      const correctText = q.options[valid ? idx : 0];
+      // No answer key (e.g. a student's view of a teacher quiz has it stripped):
+      // keep the original option order so submitted indices still line up with
+      // the server's grading order.
+      if (!valid) return q;
+      const correctText = q.options[idx];
       const shuffled = [...q.options];
       for (let i = shuffled.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -113,6 +117,39 @@ export function shuffleQuizAnswers(quiz: Quiz): Quiz {
     return q;
   });
   return { ...quiz, questions };
+}
+
+/**
+ * Fisher-Yates shuffle of the question order, returning a new array. Used to
+ * randomize the order questions are presented in each attempt without mutating
+ * the stored quiz.
+ */
+export function shuffleQuestions<T>(items: T[]): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+/**
+ * True when the student has supplied a usable answer for a question. Mirrors the
+ * web helper so navigation gating behaves identically on both platforms.
+ */
+export function isQuestionAnswered(q: QuizQuestion, answer: unknown): boolean {
+  const type = (q.type || '').toLowerCase();
+  if (type === 'identification' || type === 'short_answer') {
+    return typeof answer === 'string' && answer.trim() !== '';
+  }
+  // Multi-select answers are arrays. Accept any non-empty array so gating works
+  // even when the server strips correctAnswer from a student's quiz payload.
+  if (Array.isArray(answer)) {
+    return answer.length > 0;
+  }
+  if (typeof answer === 'number') return Number.isFinite(answer);
+  if (typeof answer === 'string') return answer.trim() !== '';
+  return false;
 }
 
 export const fetchQuizzes = (userRole?: string, userId?: string): Promise<Quiz[]> => {
