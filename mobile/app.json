@@ -4,7 +4,7 @@
     "slug": "studylens-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "backgroundColor": "#0f172a",
     "icon": "./assets/studylens-icon.png",
     "ios": {
@@ -41,6 +41,12 @@
         }
       ]
     ],
-    "owner": "studylens-ai"
+    "owner": "studylens-ai",
+    "updates": {
+      "url": "https://u.expo.dev/studylens-ai/studylens-mobile",
+      "branch": "production",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD"
+    }
   }
 }
