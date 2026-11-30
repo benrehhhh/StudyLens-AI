@@ -10,7 +10,6 @@ import {
   User,
   X,
 } from "lucide-react";
-import MobileAppBanner from "../../components/MobileAppBanner";
 import { PasswordRequirements } from "../../components/PasswordRequirements";
 import type { LandingAuthController } from "./useLandingAuth";
 
@@ -82,7 +81,6 @@ export function AuthFlow({ auth }: { auth: LandingAuthController }) {
 
   return (
     <>
-      <MobileAppBanner darkMode={darkMode} />
       <div className={`min-h-screen font-sans flex flex-col items-center justify-center p-4 sm:p-6 ${
         darkMode ? "dark bg-background text-foreground" : "bg-background text-foreground"
       }`}>
