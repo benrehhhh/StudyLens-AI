@@ -23,7 +23,7 @@
       "resizeMode": "contain"
     },
     "extra": {
-      "apiBaseUrl": "https://studylens-ai-backend.vercel.app/api",
+      "apiBaseUrl": "https://studylens-ai-backend.vercel.app",
       "eas": {
         "projectId": "cb3e8dc4-3740-46c6-a3c9-d065875b78f0"
       }
@@ -37,16 +37,23 @@
           "image": "./assets/studylens-icon.png",
           "backgroundColor": "#0f172a",
           "resizeMode": "contain",
-          "platforms": ["android", "ios", "web"]
+          "platforms": [
+            "android",
+            "ios",
+            "web"
+          ]
         }
       ]
     ],
     "owner": "studylens-ai",
     "updates": {
-      "url": "https://u.expo.dev/studylens-ai/studylens-mobile",
+      "url": "https://u.expo.dev/cb3e8dc4-3740-46c6-a3c9-d065875b78f0",
       "branch": "production",
       "enabled": true,
       "checkAutomatically": "ON_LOAD"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
     }
   }
 }

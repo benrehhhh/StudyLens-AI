@@ -37,6 +37,7 @@ export default function FlashcardsScreen({
   const [isFlipped, setIsFlipped] = useState(false);
   const [order, setOrder] = useState<string[]>([]);
   const [explain, setExplain] = useState<string | null>(null);
+  const [completedDeckId, setCompletedDeckId] = useState<string | null>(null);
   const flipAnim = useRef(new Animated.Value(0));
   const shuffleAnim = useRef(new Animated.Value(1));
   const previewFlipAnim = useRef(new Animated.Value(0));
@@ -118,7 +119,11 @@ export default function FlashcardsScreen({
     setIsFlipped(false);
     flipAnim.current.setValue(0);
     setExplain(null);
-    setCurrentIndex((i) => (i < orderedCards.length - 1 ? i + 1 : 0));
+    if (currentIndex >= orderedCards.length - 1) {
+      setCompletedDeckId(deckId);
+      return;
+    }
+    setCurrentIndex((i) => i + 1);
   };
 
   const goPrev = (deckId: string) => {
@@ -240,6 +245,21 @@ export default function FlashcardsScreen({
             <ChevronRight size={22} color="#fff" />
           </TouchableOpacity>
         </View>
+
+        {completedDeckId === deckId && (
+          <View style={[styles.completionModal, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={{ color: colors.foreground, fontSize: 17, fontWeight: '800', textAlign: 'center', marginBottom: 6 }}>
+              Deck Complete!
+            </Text>
+            <Text style={{ color: colors.mutedForeground, fontSize: 12, textAlign: 'center', lineHeight: 18, marginBottom: 14 }}>
+              You reviewed all {orderedCards.length} card{orderedCards.length === 1 ? '' : 's'} in "{selectedDeck.title}".
+            </Text>
+            <View style={{ gap: 8 }}>
+              <PrimaryButton label="Review Again" onPress={() => { setCompletedDeckId(null); reshuffle(selectedDeck); }} />
+              <OutlineButton label="Browse Decks" onPress={() => { setCompletedDeckId(null); setSelectedDeckId(null); }} style={{ flex: 1 }} />
+            </View>
+          </View>
+        )}
       </ScrollView>
     );
   }
@@ -443,4 +463,5 @@ const styles = StyleSheet.create({
   explainBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center' },
   navRow: { flexDirection: 'row', justifyContent: 'center', gap: 14 },
   navCircle: { width: 52, height: 52, borderRadius: 26, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  completionModal: { borderRadius: 18, borderWidth: 1, padding: 18, alignItems: 'center', gap: 10, marginHorizontal: 16 },
 });

@@ -14,13 +14,15 @@ import {
   Megaphone,
   Activity,
   ChevronRight,
+  Trash2,
 } from 'lucide-react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useAnnouncements } from '../context/AnnouncementsContext';
-import { fetchSubjects, fetchMaterials, fetchQuizzes, Subject, Material, Quiz } from '../services/api';
+import { useToast } from '../context/ToastContext';
+import { fetchSubjects, fetchMaterials, fetchQuizzes, Subject, Material, Quiz, createAnnouncement, deleteAnnouncement } from '../services/api';
 import { formatRelative, isNewUser } from '../utils/time';
-import { Card, Badge, SectionHeader, LoadingView, Modal } from '../components/ui';
+import { Card, Badge, SectionHeader, LoadingView, Modal, Field, PrimaryButton, OutlineButton, SegmentedButtons } from '../components/ui';
 
 interface ActivityEntry {
   key: string;
@@ -34,7 +36,14 @@ type DetailCard = 'courses' | 'materials' | 'students' | 'assessments' | null;
 export default function TeacherDashboardScreen({ onNavigate }: { onNavigate: (tab: string) => void }) {
   const { colors } = useTheme();
   const { currentUser } = useAuth();
-  const { announcements } = useAnnouncements();
+  const { showToast } = useToast();
+  const { announcements, reloadAnnouncements } = useAnnouncements();
+
+  const [composingOpen, setComposingOpen] = useState(false);
+  const [annTitle, setAnnTitle] = useState('');
+  const [annContent, setAnnContent] = useState('');
+  const [annPriority, setAnnPriority] = useState<'high' | 'medium' | 'low'>('medium');
+  const [composing, setComposing] = useState(false);
 
   const [subjectsList, setSubjectsList] = useState<Subject[]>([]);
   const [materialsList, setMaterialsList] = useState<Material[]>([]);
@@ -80,6 +89,50 @@ export default function TeacherDashboardScreen({ onNavigate }: { onNavigate: (ta
     { label: 'Manage Subjects', icon: <FolderKanban size={16} color="#fff" />, tab: 'subjects', bg: colors.success },
     { label: 'View Announcements', icon: <Bell size={16} color="#fff" />, tab: 'announcements', bg: '#2563eb' },
   ];
+
+  const handlePostAnnouncement = async () => {
+    if (!annTitle.trim()) {
+      showToast('Announcement title is required.', 'error');
+      return;
+    }
+    if (!annContent.trim()) {
+      showToast('Announcement content is required.', 'error');
+      return;
+    }
+    setComposing(true);
+    try {
+      await createAnnouncement({
+        title: annTitle.trim(),
+        content: annContent.trim(),
+        targetAudience: 'all',
+        priority: annPriority,
+        authorName: currentUser?.name || 'Instructor',
+      });
+      setComposingOpen(false);
+      setAnnTitle('');
+      setAnnContent('');
+      setAnnPriority('medium');
+      reloadAnnouncements();
+      showToast('Announcement posted.');
+    } catch (err) {
+      showToast((err as Error).message || 'Could not post the announcement.', 'error');
+    } finally {
+      setComposing(false);
+    }
+  };
+
+  const handleDeleteAnnouncement = async (id: string) => {
+    setComposing(true);
+    try {
+      await deleteAnnouncement(id);
+      reloadAnnouncements();
+      showToast('Announcement deleted.');
+    } catch (err) {
+      showToast((err as Error).message || 'Could not delete the announcement.', 'error');
+    } finally {
+      setComposing(false);
+    }
+  };
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={styles.content}>
@@ -155,7 +208,20 @@ export default function TeacherDashboardScreen({ onNavigate }: { onNavigate: (ta
           </View>
 
           <View style={[styles.panel, { backgroundColor: colors.card, borderColor: colors.border, gap: 12 }]}>
-            <SectionHeader title="Announcements to Students" subtitle={`${announcements.length} published post(s)`} actionLabel="Open Announcements" onAction={() => onNavigate('announcements')} />
+            <SectionHeader
+              title="Announcements to Students"
+              subtitle={`${announcements.length} published post(s)`}
+              actionLabel="Open Announcements"
+              onAction={() => onNavigate('announcements')}
+            />
+            <PrimaryButton
+              label="Post Announcement"
+              onPress={() => setComposingOpen(true)}
+              loading={composing}
+              disabled={composing}
+              variant="outline"
+              style={{ marginTop: 8 }}
+            />
             {announcements.length === 0 ? (
               <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>No announcements yet. Use the announcements screen to review posts.</Text>
             ) : (
@@ -173,6 +239,12 @@ export default function TeacherDashboardScreen({ onNavigate }: { onNavigate: (ta
                     </Text>
                   </View>
                   <Badge text={a.priority} color={a.priority === 'high' ? colors.danger : colors.warning} bg={colors.card} />
+                  <TouchableOpacity
+                    onPress={(e) => { e.stopPropagation(); handleDeleteAnnouncement(a.id); }}
+                    style={{ padding: 6 }}
+                  >
+                    <Trash2 size={16} color={colors.danger} />
+                  </TouchableOpacity>
                 </TouchableOpacity>
               ))
             )}
@@ -330,6 +402,34 @@ export default function TeacherDashboardScreen({ onNavigate }: { onNavigate: (ta
               )}
             </View>
           </Modal>
+
+          <Modal
+            visible={composingOpen}
+            onClose={() => setComposingOpen(false)}
+            title="Post Announcement"
+            subtitle="Share an update with your students."
+          >
+            <View style={{ gap: 10 }}>
+              <Field label="Title" value={annTitle} onChangeText={setAnnTitle} placeholder="Announcement title" />
+              <Field label="Content" value={annContent} onChangeText={setAnnContent} placeholder="What would you like to share?" multiline />
+              <View style={{ gap: 8, marginTop: 4 }}>
+                <Text style={{ color: colors.mutedForeground, fontSize: 11, fontWeight: '600' }}>Priority</Text>
+                <SegmentedButtons
+                  options={[
+                    { key: 'high', label: 'High' },
+                    { key: 'medium', label: 'Medium' },
+                    { key: 'low', label: 'Low' },
+                  ]}
+                  value={annPriority}
+                  onChange={(key) => setAnnPriority(key as 'high' | 'medium' | 'low')}
+                />
+              </View>
+              <View style={styles.btnRow}>
+                <OutlineButton label="Cancel" onPress={() => setComposingOpen(false)} style={{ flex: 1 }} />
+                <PrimaryButton label={composing ? 'Posting...' : 'Post Announcement'} onPress={handlePostAnnouncement} loading={composing} disabled={composing} style={{ flex: 1 }} />
+              </View>
+            </View>
+          </Modal>
         </>
       )}
     </ScrollView>
@@ -348,6 +448,7 @@ const styles = StyleSheet.create({
   metricIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   panel: { borderRadius: 16, borderWidth: 1, padding: 16 },
   panelHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  btnRow: { flexDirection: 'row', gap: 10, marginTop: 8 },
   panelTitle: { fontSize: 17, fontWeight: '800' },
   quickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   quickBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 12 },

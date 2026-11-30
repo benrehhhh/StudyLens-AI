@@ -116,6 +116,19 @@ export async function apiVerifyEmail(userId: string, code: string): Promise<{ to
   return data;
 }
 
+export async function apiResendTwoFactor(userId: string): Promise<{ expiresInMinutes?: number; devCode?: string }> {
+  const res = await fetch(`${getApiBaseUrl()}/auth/resend-2fa`, {
+    method: 'POST',
+    headers: buildHeaders(),
+    body: JSON.stringify({ userId }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body.error || 'Could not resend the verification code.');
+  }
+  return { expiresInMinutes: body.expiresInMinutes, devCode: body.devCode };
+}
+
 export async function apiResendEmailCode(userId: string): Promise<EmailVerificationPending> {
   const res = await fetch(`${getApiBaseUrl()}/auth/resend-email-code`, {
     method: 'POST',

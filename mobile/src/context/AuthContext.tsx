@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { apiLogin, apiRegister, apiChangePassword, apiVerifyTwoFactor, apiVerifyEmail, apiResendEmailCode, setAuthToken, setOnUnauthorized, invalidateApiCache, updateUser, User, EmailVerificationPending } from '../services/api';
+import { apiLogin, apiRegister, apiChangePassword, apiVerifyTwoFactor, apiResendTwoFactor, apiVerifyEmail, apiResendEmailCode, setAuthToken, setOnUnauthorized, invalidateApiCache, updateUser, User, EmailVerificationPending } from '../services/api';
 import { STORAGE_KEYS, getJSON, setJSON, removeItem } from '../utils/storage';
 
 export type UserRole = 'student' | 'teacher' | 'admin';
@@ -9,6 +9,8 @@ export interface AuthUser extends User {}
 export interface TwoFactorPending {
   userId: string;
   email: string;
+  expiresInMinutes?: number;
+  devCode?: string;
 }
 
 export class TwoFactorRequiredError extends Error {
@@ -35,6 +37,7 @@ interface AuthContextType {
   login: (email: string, role?: UserRole, password?: string) => Promise<AuthUser>;
   register: (name: string, email: string, role: UserRole, department?: string, password?: string) => Promise<AuthUser>;
   verifyTwoFactor: (code: string) => Promise<AuthUser>;
+  resendTwoFactorCode: () => Promise<void>;
   cancelTwoFactor: () => void;
   verifyEmail: (code: string) => Promise<AuthUser>;
   resendEmailCode: () => Promise<void>;
@@ -123,8 +126,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new EmailVerificationRequiredError(data);
       }
       if ('twoFactorRequired' in data) {
-        setPendingTwoFactor({ userId: data.userId, email: data.email });
-        throw new TwoFactorRequiredError({ userId: data.userId, email: data.email });
+        const pending: TwoFactorPending = {
+          userId: data.userId,
+          email: data.email,
+          expiresInMinutes: (data as { expiresInMinutes?: number }).expiresInMinutes,
+          devCode: (data as { devCode?: string }).devCode,
+        };
+        setPendingTwoFactor(pending);
+        throw new TwoFactorRequiredError(pending);
       }
       const user = { ...data.user, role: normalizeRole(data.user.role) };
       setPendingTwoFactor(null);
@@ -146,6 +155,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     },
     [pendingTwoFactor, persistSession]
   );
+
+  const resendTwoFactorCode = useCallback(async (): Promise<void> => {
+    if (!pendingTwoFactor) throw new Error('No pending two-factor verification.');
+    const refreshed = await apiResendTwoFactor(pendingTwoFactor.userId);
+    setPendingTwoFactor({
+      ...pendingTwoFactor,
+      expiresInMinutes: refreshed.expiresInMinutes ?? pendingTwoFactor.expiresInMinutes,
+      devCode: refreshed.devCode,
+    });
+  }, [pendingTwoFactor]);
 
   const verifyEmail = useCallback(
     async (code: string): Promise<AuthUser> => {
@@ -250,7 +269,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   return (
     <AuthContext.Provider
-      value={{ currentUser, token, hydrated, isOnline: !!token, pendingTwoFactor, pendingEmailVerification, login, register, verifyTwoFactor, cancelTwoFactor, verifyEmail, resendEmailCode, cancelEmailVerification, logout, updateProfile, changePassword }}
+      value={{ currentUser, token, hydrated, isOnline: !!token, pendingTwoFactor, pendingEmailVerification, login, register, verifyTwoFactor, resendTwoFactorCode, cancelTwoFactor, verifyEmail, resendEmailCode, cancelEmailVerification, logout, updateProfile, changePassword }}
     >
       {children}
     </AuthContext.Provider>

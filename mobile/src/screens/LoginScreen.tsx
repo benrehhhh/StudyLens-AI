@@ -9,6 +9,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Image,
+  ActivityIndicator,
 } from 'react-native';
 import {
   Sun,
@@ -25,15 +26,20 @@ import {
   UserCheck,
   ShieldCheck,
   Link,
+  RefreshCw,
+  Check,
 } from 'lucide-react-native';
 import { useAuth, UserRole, TwoFactorRequiredError, TwoFactorPending, EmailVerificationRequiredError } from '../context/AuthContext';
 import { apiRequestResetOtp, apiResetPassword, apiVerifyResetOtp, setApiBaseUrl, getApiBaseUrl, EmailVerificationPending } from '../services/api';
 import { STORAGE_KEYS, getJSON, setJSON } from '../utils/storage';
+import { getRememberPreference, setRememberPreference, readRememberedEmail, writeRememberedEmail } from '../utils/authPreferences';
+import { checkPasswordStrength } from '../utils/password';
+import { PasswordRequirements } from '../components/PasswordRequirements';
 import { useTheme } from '../theme/ThemeContext';
 import { Modal, Field, PrimaryButton, OutlineButton } from '../components/ui';
 
 export default function LoginScreen({ navigation, onBack }: any) {
-  const { login, register, verifyTwoFactor, cancelTwoFactor, verifyEmail, resendEmailCode, cancelEmailVerification, pendingEmailVerification } = useAuth();
+  const { login, register, verifyTwoFactor, resendTwoFactorCode, cancelTwoFactor, verifyEmail, resendEmailCode, cancelEmailVerification, pendingEmailVerification } = useAuth();
   const { isDark, colors, toggleTheme } = useTheme();
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -43,6 +49,10 @@ export default function LoginScreen({ navigation, onBack }: any) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
+  const [twoFactorNotice, setTwoFactorNotice] = useState('');
+  const [resendTwoFactorLoading, setResendTwoFactorLoading] = useState(false);
   const [role, setRole] = useState<UserRole>('student');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -89,6 +99,19 @@ export default function LoginScreen({ navigation, onBack }: any) {
       if (typeof saved.email === 'string') setForgotEmail(saved.email);
       setForgotStep(saved.step === 'verify' ? 'verify' : 'request');
     });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Restore remember-me preference and remembered email on startup.
+  React.useEffect(() => {
+    let active = true;
+    (async () => {
+      setRememberMe(await getRememberPreference());
+      const savedEmail = await readRememberedEmail();
+      if (active && savedEmail) setEmail(savedEmail);
+    })();
     return () => {
       active = false;
     };
@@ -204,34 +227,66 @@ export default function LoginScreen({ navigation, onBack }: any) {
     }
   };
 
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
   const handleSubmit = async () => {
     setError(null);
-    if (!email.trim()) {
+    const emailVal = email.trim();
+    if (!emailVal) {
       setError('Please enter your email address.');
       return;
     }
+    if (!emailPattern.test(emailVal)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+
+    if (mode === 'register') {
+      if (!password) {
+        setError('Please enter a password.');
+        setLoading(false);
+        return;
+      }
+      if (!confirmPassword) {
+        setError('Please confirm your password.');
+        setLoading(false);
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        setLoading(false);
+        return;
+      }
+      const strengthError = checkPasswordStrength(password);
+      if (strengthError) {
+        setError(strengthError);
+        setLoading(false);
+        return;
+      }
+      if (!firstName.trim()) {
+        setError('Please enter your first name.');
+        setLoading(false);
+        return;
+      }
+      if (!lastName.trim()) {
+        setError('Please enter your last name.');
+        setLoading(false);
+        return;
+      }
+      setRememberPreference(false);
+      await writeRememberedEmail(null);
+    } else {
+      await setRememberPreference(rememberMe);
+      await writeRememberedEmail(rememberMe ? emailVal : null);
+    }
+
     setLoading(true);
     try {
       if (mode === 'register') {
-        if (!firstName.trim()) {
-          setError('Please enter your first name.');
-          setLoading(false);
-          return;
-        }
-        if (!lastName.trim()) {
-          setError('Please enter your last name.');
-          setLoading(false);
-          return;
-        }
-        if (password && confirmPassword && password !== confirmPassword) {
-          setError('Passwords do not match.');
-          setLoading(false);
-          return;
-        }
         const computedFullName = [firstName.trim(), lastName.trim()].filter(Boolean).join(' ');
-        const dept = role === 'student' ? 'Computer Science' : role === 'teacher' ? 'Computer Science & IT' : 'Academic Affairs';
+        const dept = 'College of Computer Studies';
         try {
-          await register(computedFullName, email.trim(), role, dept, password);
+          await register(computedFullName, emailVal, role, dept, password);
         } catch (regErr) {
           if (regErr instanceof EmailVerificationRequiredError) {
             setEmailVerifyPending(regErr.pending);
@@ -243,7 +298,7 @@ export default function LoginScreen({ navigation, onBack }: any) {
         }
       } else {
         try {
-          await login(email.trim(), role, password);
+          await login(emailVal, role, password);
         } catch (loginErr) {
           if (loginErr instanceof EmailVerificationRequiredError) {
             setEmailVerifyPending(loginErr.pending);
@@ -267,8 +322,23 @@ export default function LoginScreen({ navigation, onBack }: any) {
     }
   };
 
+  const handleResendTwoFactorCode = async () => {
+    setTwoFactorError(null);
+    setTwoFactorNotice('');
+    setResendTwoFactorLoading(true);
+    try {
+      await resendTwoFactorCode();
+      setTwoFactorNotice('A new verification code has been sent.');
+    } catch (err) {
+      setTwoFactorError((err as Error).message || 'Could not resend the verification code.');
+    } finally {
+      setResendTwoFactorLoading(false);
+    }
+  };
+
   const handleVerifyTwoFactor = async () => {
     setTwoFactorError(null);
+    setTwoFactorNotice('');
     if (!twoFactorCode.trim() || twoFactorCode.trim().length !== 6) {
       setTwoFactorError('Enter the 6-digit verification code.');
       return;
@@ -317,6 +387,7 @@ export default function LoginScreen({ navigation, onBack }: any) {
   const switchMode = (m: 'login' | 'register') => {
     setMode(m);
     setError(null);
+    setRole('student');
   };
 
   const inputBg = colors.inputBg;
@@ -467,9 +538,13 @@ export default function LoginScreen({ navigation, onBack }: any) {
                 )}
               </View>
 
-              {field(email, setEmail, 'Enter your email', <Mail size={16} color={colors.mutedForeground} />, false, { keyboardType: 'email-address' })}
+              {!emailVerifyPending && field(email, setEmail, 'Enter your email', <Mail size={16} color={colors.mutedForeground} />, false, { keyboardType: 'email-address' })}
 
-              {!twoFactorPending && passwordField(mode === 'login' ? 'Enter your password' : 'Create a password')}
+              {!twoFactorPending && !emailVerifyPending && passwordField(mode === 'login' ? 'Enter your password' : 'Create a password')}
+
+              {!twoFactorPending && mode === 'register' && !emailVerifyPending && (
+                <PasswordRequirements password={password} />
+              )}
 
               {twoFactorPending && (
                 <View style={{ gap: 10 }}>
@@ -503,6 +578,30 @@ export default function LoginScreen({ navigation, onBack }: any) {
                   >
                     <Text style={styles.submitText}>{twoFactorLoading ? 'Verifying...' : 'Verify & Sign In'}</Text>
                   </TouchableOpacity>
+                  {twoFactorPending.devCode && (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, padding: 10, borderRadius: 10, borderWidth: 1, backgroundColor: colors.successSoft, borderColor: colors.success }}>
+                      <Text style={{ color: colors.success, fontSize: 12, fontWeight: '700' }}>
+                        Dev mode: your code is {twoFactorPending.devCode}
+                      </Text>
+                    </View>
+                  )}
+                  <TouchableOpacity
+                    onPress={handleResendTwoFactorCode}
+                    disabled={resendTwoFactorLoading}
+                    style={{ alignSelf: 'center', paddingVertical: 2 }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      {resendTwoFactorLoading ? <ActivityIndicator size={12} color={colors.primary} style={{ marginRight: 2 }} /> : <RefreshCw size={12} color={colors.primary} />}
+                      <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '700' }}>
+                        {resendTwoFactorLoading ? 'Sending...' : 'Resend code'}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                  {twoFactorNotice && (
+                    <Text style={{ color: '#10b981', fontSize: 12, fontWeight: '700', textAlign: 'center', marginTop: 2 }}>
+                      {twoFactorNotice}
+                    </Text>
+                  )}
                   <TouchableOpacity
                     onPress={() => {
                       cancelTwoFactor();
@@ -576,8 +675,27 @@ export default function LoginScreen({ navigation, onBack }: any) {
                 </View>
               )}
 
-              {mode === 'register' && (
-                field(confirmPassword, setConfirmPassword, 'Confirm your password', <Lock size={16} color={colors.mutedForeground} />, true)
+              {mode === 'register' && !emailVerifyPending && (
+                <>
+                  <View style={[styles.inputWrap, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
+                    <View style={styles.inputIcon}>
+                      <Lock size={16} color={colors.mutedForeground} />
+                    </View>
+                    <TextInput
+                      value={confirmPassword}
+                      onChangeText={setConfirmPassword}
+                      placeholder="Confirm your password"
+                      placeholderTextColor={colors.mutedForeground}
+                      secureTextEntry={!showConfirmPassword}
+                      autoCapitalize="none"
+                      style={[styles.input, { color: colors.foreground }]}
+                    />
+                    <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)} style={styles.inputToggle}>
+                      {showConfirmPassword ? <EyeOff size={16} color={colors.mutedForeground} /> : <Eye size={16} color={colors.mutedForeground} />}
+                    </TouchableOpacity>
+                  </View>
+                  <PasswordRequirements password={confirmPassword} />
+                </>
               )}
 
               {error && (
@@ -598,7 +716,7 @@ export default function LoginScreen({ navigation, onBack }: any) {
               )}
 
               {/* Submit */}
-              {!twoFactorPending && (
+              {!twoFactorPending && !emailVerifyPending && (
                 <TouchableOpacity
                   onPress={handleSubmit}
                   disabled={loading}
@@ -606,6 +724,23 @@ export default function LoginScreen({ navigation, onBack }: any) {
                 >
                   <Text style={styles.submitText}>{loading ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}</Text>
                 </TouchableOpacity>
+              )}
+
+              {mode === 'login' && !twoFactorPending && !emailVerifyPending && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 2 }}>
+                  <TouchableOpacity
+                    onPress={() => setRememberMe(!rememberMe)}
+                    style={{ padding: 2 }}
+                  >
+                    <Check size={14} color={rememberMe ? colors.primary : colors.mutedForeground} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setRememberMe(!rememberMe)}
+                    style={{ padding: 4 }}
+                  >
+                    <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>Remember me</Text>
+                  </TouchableOpacity>
+                </View>
               )}
 
               {mode === 'login' && !twoFactorPending && (
@@ -627,6 +762,14 @@ export default function LoginScreen({ navigation, onBack }: any) {
                   <Text style={{ color: colors.primary, fontWeight: '700' }}>{mode === 'login' ? 'Register here' : 'Sign in here'}</Text>
                 </Text>
               </TouchableOpacity>
+
+              {mode === 'register' && (
+                <View style={{ paddingTop: 6 }}>
+                  <Text style={{ color: colors.mutedForeground, fontSize: 11, textAlign: 'center', lineHeight: 16 }}>
+                    By creating an account, you agree to our Terms of Service and Privacy Policy.
+                  </Text>
+                </View>
+              )}
 
               {onBack && (
                 <TouchableOpacity onPress={onBack} style={styles.backHome}>

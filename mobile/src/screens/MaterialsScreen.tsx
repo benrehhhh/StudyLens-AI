@@ -9,8 +9,8 @@ import {
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { downloadBlobOnWeb, saveTextFile, saveBytesFile } from '../utils/fileExport';
-import { FileText, Download, UploadCloud, CheckCircle2, X } from 'lucide-react-native';
-import { fetchMaterials, fetchSubjects, uploadMaterial, updateMaterialSubject, convertToPdf, downloadMaterialPdf, Material, Subject } from '../services/api';
+import { FileText, Download, UploadCloud, CheckCircle2, X, Trash2, Flag } from 'lucide-react-native';
+import { fetchMaterials, fetchSubjects, uploadMaterial, updateMaterialSubject, convertToPdf, downloadMaterialPdf, deleteMaterial, flagMaterial, Material, Subject, MaterialFlagCategory } from '../services/api';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -49,6 +49,15 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
   const [downloadedIds, setDownloadedIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
+
+  // Delete / flag actions
+  const [deleteTarget, setDeleteTarget] = useState<Material | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [flagOpen, setFlagOpen] = useState(false);
+  const [flagMaterialId, setFlagMaterialId] = useState<string>('');
+  const [flagCategory, setFlagCategory] = useState<MaterialFlagCategory>('Other');
+  const [flagNote, setFlagNote] = useState('');
+  const [flagLoading, setFlagLoading] = useState(false);
 
   const [previewMaterial, setPreviewMaterial] = useState<Material | null>(null);
   const [visibleCount, setVisibleCount] = useState(20);
@@ -190,6 +199,49 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
 
   const canAssignSubject = (m: Material) =>
     (currentUser?.role === 'admin' || m.uploaderId === currentUser?.id) && m.uploaderRole !== 'student';
+
+  const canDeleteMaterial = (m: Material) =>
+    currentUser?.role === 'admin' || m.uploaderId === currentUser?.id;
+
+  const openDelete = (m: Material) => {
+    setDeleteTarget(m);
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleteLoading(true);
+    try {
+      await deleteMaterial(deleteTarget.id);
+      setMaterials((prev) => prev.filter((m) => m.id !== deleteTarget!.id));
+      showToast('Material deleted.');
+    } catch (err) {
+      showToast((err as Error).message || 'Could not delete the material.', 'error');
+    } finally {
+      setDeleteTarget(null);
+      setDeleteLoading(false);
+    }
+  };
+
+  const openFlag = (m: Material) => {
+    setFlagMaterialId(m.id);
+    setFlagCategory('Other');
+    setFlagNote('');
+    setFlagOpen(true);
+  };
+
+  const handleFlagSubmit = async () => {
+    if (!flagMaterialId) return;
+    setFlagLoading(true);
+    try {
+      await flagMaterial(flagMaterialId, { category: flagCategory, note: flagNote.trim() || undefined });
+      setFlagOpen(false);
+      showToast('Material flagged for review.');
+    } catch (err) {
+      showToast((err as Error).message || 'Could not flag the material.', 'error');
+    } finally {
+      setFlagLoading(false);
+    }
+  };
 
   // A subjectless resource (AI resource or personal note) is not scoped to any
   // subject, so it stays visible under every subject filter.
@@ -370,6 +422,19 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
                         <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Create Notes</Text>
                       </TouchableOpacity>
                     )}
+                    {canDeleteMaterial(m) && (
+                      <TouchableOpacity
+                        onPress={() => openDelete(m)}
+                        style={[styles.actionBtn, styles.actionBtnFull, { backgroundColor: colors.dangerSoft }]}
+                      >
+                        <Trash2 size={15} color={colors.danger} />
+                        <Text style={{ color: colors.danger, fontSize: 11, fontWeight: '700' }}>Delete</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity onPress={() => openFlag(m)} style={[styles.actionBtn, styles.actionBtnFull, { backgroundColor: colors.warningSoft }]}>
+                      <Flag size={15} color={colors.warning} />
+                      <Text style={{ color: colors.warning, fontSize: 11, fontWeight: '700' }}>Flag</Text>
+                    </TouchableOpacity>
                   </View>
                 </TouchableOpacity>
             ))}
@@ -493,6 +558,36 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
           ))}
         </View>
       </Modal>
+
+      {/* Delete confirmation modal */}
+      <Modal visible={!!deleteTarget} onClose={() => setDeleteTarget(null)} title="Delete Material" subtitle="This cannot be undone.">
+        <View style={{ gap: 12 }}>
+          <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '700' }}>{deleteTarget?.title}</Text>
+          <View style={styles.btnRow}>
+            <OutlineButton label="Cancel" onPress={() => setDeleteTarget(null)} style={{ flex: 1 }} />
+            <PrimaryButton
+              label={deleteLoading ? 'Deleting...' : 'Delete'}
+              onPress={handleDelete}
+              loading={deleteLoading}
+              disabled={deleteLoading}
+              variant="destructive"
+              style={{ flex: 1 }}
+            />
+          </View>
+        </View>
+      </Modal>
+
+      {/* Flag material modal */}
+      <Modal visible={flagOpen} onClose={() => setFlagOpen(false)} title="Flag Material" subtitle="Report an issue with this material.">
+        <View style={{ gap: 10 }}>
+          <Field label="Category" value={flagCategory} onChangeText={(v) => setFlagCategory(v as MaterialFlagCategory)} />
+          <Field label="Note (optional)" value={flagNote} onChangeText={setFlagNote} placeholder="Add details..." multiline />
+          <View style={styles.btnRow}>
+            <OutlineButton label="Cancel" onPress={() => setFlagOpen(false)} style={{ flex: 1 }} />
+            <PrimaryButton label={flagLoading ? 'Sending...' : 'Submit Flag'} onPress={handleFlagSubmit} loading={flagLoading} disabled={flagLoading} style={{ flex: 1 }} />
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -524,4 +619,5 @@ const styles = StyleSheet.create({
   previewTitle: { fontSize: 16, fontWeight: '800' },
   previewDivider: { height: 1, marginBottom: 12 },
   modalActions: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  btnRow: { flexDirection: 'row', gap: 10, marginTop: 8 },
 });

@@ -17,11 +17,27 @@ function devMachineIp(): string | null {
   return null;
 }
 
+const API_SUFFIX = '/api';
+
+/**
+ * Normalize a configured server URL so it carries exactly one trailing `/api`
+ * segment. Configured values may be supplied with or without the suffix (for
+ * example `https://host` or `https://host/api`), and older builds persisted a
+ * doubled `/api/api` path which produced 500s from the gateway. This collapses
+ * any run of trailing `/api` segments into a single one.
+ */
+export function normalizeApiBaseUrl(url: string): string {
+  const trimmed = (url || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return trimmed;
+  const withoutApi = trimmed.replace(/(?:\/api)+$/i, '');
+  return `${withoutApi}${API_SUFFIX}`;
+}
+
 export function defaultApiBaseUrl(): string {
   const envUrl = Constants.expoConfig?.extra?.apiBaseUrl || (typeof process !== 'undefined' ? (process.env as { EXPO_PUBLIC_API_BASE_URL?: string }).EXPO_PUBLIC_API_BASE_URL : undefined);
-  if (envUrl) return envUrl.replace(/\/+$/, '') + '/api';
+  if (envUrl) return normalizeApiBaseUrl(envUrl);
   const host = devMachineIp() || (Platform.OS === 'android' ? '10.0.2.2' : 'localhost');
-  return `http://${host}:${DEFAULT_PORT}/api`;
+  return `http://${host}:${DEFAULT_PORT}${API_SUFFIX}`;
 }
 
 let apiBaseUrl: string | null = null;
@@ -29,12 +45,17 @@ let baseUrlReady = false;
 
 export async function initApiBaseUrl(): Promise<void> {
   const stored = await getItem(STORAGE_KEYS.apiBaseUrl);
-  apiBaseUrl = stored || defaultApiBaseUrl();
+  // Repair URLs persisted by older builds (e.g. a doubled `/api/api`) so the
+  // app can reach the backend without asking the user to re-enter the server.
+  apiBaseUrl = stored ? normalizeApiBaseUrl(stored) : defaultApiBaseUrl();
+  if (stored && stored !== apiBaseUrl) {
+    await setItem(STORAGE_KEYS.apiBaseUrl, apiBaseUrl);
+  }
   baseUrlReady = true;
 }
 
 export const setApiBaseUrl = (url: string | null) => {
-  apiBaseUrl = url && url.trim() ? url.trim().replace(/\/+$/, '') : defaultApiBaseUrl();
+  apiBaseUrl = url && url.trim() ? normalizeApiBaseUrl(url) : defaultApiBaseUrl();
   setItem(STORAGE_KEYS.apiBaseUrl, apiBaseUrl);
 };
 

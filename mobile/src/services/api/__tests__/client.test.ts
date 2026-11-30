@@ -1,4 +1,32 @@
-import { mutateJSON, postJSON, setAuthToken } from '../client';
+import { mutateJSON, postJSON, normalizeApiBaseUrl, setAuthToken } from '../client';
+
+describe('normalizeApiBaseUrl', () => {
+  it('adds the /api suffix when it is missing', () => {
+    expect(normalizeApiBaseUrl('https://studylens-ai-backend.vercel.app')).toBe(
+      'https://studylens-ai-backend.vercel.app/api'
+    );
+  });
+
+  it('keeps a single /api suffix', () => {
+    expect(normalizeApiBaseUrl('https://studylens-ai-backend.vercel.app/api')).toBe(
+      'https://studylens-ai-backend.vercel.app/api'
+    );
+  });
+
+  it('collapses a doubled /api path from older builds', () => {
+    expect(normalizeApiBaseUrl('https://studylens-ai-backend.vercel.app/api/api')).toBe(
+      'https://studylens-ai-backend.vercel.app/api'
+    );
+  });
+
+  it('strips trailing slashes before appending the suffix', () => {
+    expect(normalizeApiBaseUrl('https://example.test/api///')).toBe('https://example.test/api');
+  });
+
+  it('returns an empty string unchanged', () => {
+    expect(normalizeApiBaseUrl('')).toBe('');
+  });
+});
 
 describe('mobile API error mapping', () => {
   const originalFetch = global.fetch;

@@ -10,6 +10,8 @@ import { uploadAvatar, resolveMaterialFileUrl, getJSON } from '../services/api';
 import { Card, Badge, Field, PrimaryButton, OutlineButton, SectionHeader } from '../components/ui';
 import { RelativeTime } from '../utils/time';
 import { actionLabel } from '../utils/activity';
+import { checkPasswordStrength } from '../utils/password';
+import { PasswordRequirements } from '../components/PasswordRequirements';
 
 const translations: Record<string, Record<string, string>> = {
   en: {
@@ -252,11 +254,16 @@ export default function ProfileScreen({ onNavigate }: { onNavigate: (tab: string
   };
 
   const handlePasswordChange = async () => {
-    if (!newPassword || newPassword.length < 6) {
-      showToast('Password must be at least 6 characters.', 'error');
+    if (!currentPassword) {
+      showToast('Please enter your current password.', 'error');
       return;
     }
-    if (newPassword !== confirmPassword) {
+    const strengthError = checkPasswordStrength(newPassword);
+    if (strengthError) {
+      showToast(strengthError, 'error');
+      return;
+    }
+    if (!confirmPassword || newPassword !== confirmPassword) {
       showToast('Passwords do not match.', 'error');
       return;
     }
@@ -422,6 +429,7 @@ export default function ProfileScreen({ onNavigate }: { onNavigate: (tab: string
               <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '800' }}>Set New Password</Text>
               <Field label="Current Password" value={currentPassword} onChangeText={setCurrentPassword} placeholder="Enter your current password" secureTextEntry />
               <Field label="New Password" value={newPassword} onChangeText={setNewPassword} placeholder="At least 8 characters" secureTextEntry />
+              <PasswordRequirements password={newPassword} />
               <Field label="Confirm Password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Re-enter new password" secureTextEntry />
               <View style={styles.btnRow}>
                 <OutlineButton label="Cancel" onPress={() => { setShowPasswordChange(false); setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); }} style={{ flex: 1 }} />
