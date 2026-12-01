@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity } from 'react-native';
 import {
   FolderKanban,
@@ -137,7 +137,7 @@ export default function TeacherDashboardScreen({ onNavigate }: { onNavigate: (ta
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={styles.content}>
       <View style={styles.welcomeRow}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[styles.welcomeTitle, { color: colors.foreground }]}>{isNewUser(currentUser?.createdAt) ? 'Welcome' : 'Welcome back'}, Prof. {firstName}!</Text>
           <Text style={[styles.welcomeSub, { color: colors.mutedForeground }]}>Here's an overview of your classes and learning resources.</Text>
         </View>
@@ -194,8 +194,8 @@ export default function TeacherDashboardScreen({ onNavigate }: { onNavigate: (ta
                     <View style={[styles.activityIcon, { backgroundColor: colors.indigoSoft }]}>
                       <Activity size={16} color={colors.primary} />
                     </View>
-                    <View style={{ flex: 1, gap: 3 }}>
-                      <Text style={[styles.activityTitle, { color: colors.foreground }]}>{a.action}</Text>
+                    <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                      <Text style={[styles.activityTitle, { color: colors.foreground }]} numberOfLines={2}>{a.action}</Text>
                       <View style={styles.activityMetaRow}>
                         <Badge text={a.tag} color={colors.primary} />
                         <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>{formatRelative(a.createdAt)}</Text>
@@ -230,7 +230,7 @@ export default function TeacherDashboardScreen({ onNavigate }: { onNavigate: (ta
                   <View style={[styles.annIcon, { backgroundColor: a.priority === 'high' ? 'rgba(239,68,68,0.12)' : colors.indigoSoft }]}>
                     <Megaphone size={16} color={a.priority === 'high' ? colors.danger : colors.primary} />
                   </View>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
                       {a.title}
                     </Text>
@@ -255,7 +255,7 @@ export default function TeacherDashboardScreen({ onNavigate }: { onNavigate: (ta
               <View style={[styles.aiIcon, { backgroundColor: colors.successSoft }]}>
                 <Sparkles size={18} color={colors.success} />
               </View>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '800' }}>Automated Resource Generator</Text>
                 <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 2 }}>
                   Turn uploaded PDFs into Bloom's Taxonomy quizzes, flashcards, and exam reviewers automatically.
@@ -289,7 +289,7 @@ export default function TeacherDashboardScreen({ onNavigate }: { onNavigate: (ta
                       onNavigate('subjects');
                     }}
                   >
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
                         {s.code} — {s.name}
                       </Text>
@@ -322,7 +322,7 @@ export default function TeacherDashboardScreen({ onNavigate }: { onNavigate: (ta
                       onNavigate('materials');
                     }}
                   >
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
                         {m.title}
                       </Text>
@@ -355,7 +355,7 @@ export default function TeacherDashboardScreen({ onNavigate }: { onNavigate: (ta
                       onNavigate('subjects');
                     }}
                   >
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
                         {s.code} — {s.name}
                       </Text>
@@ -389,7 +389,7 @@ export default function TeacherDashboardScreen({ onNavigate }: { onNavigate: (ta
                       onNavigate('quiz');
                     }}
                   >
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
                         {q.title}
                       </Text>

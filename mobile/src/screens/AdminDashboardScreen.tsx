@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, RefreshControl, TextInput, Platform } from 'react-native';
 import {
   Users,
@@ -361,15 +361,15 @@ export default function AdminDashboardScreen({ onNavigate, initialTab }: { onNav
         {tab === 'overview' && (
           <View style={{ gap: 12, marginTop: 14 }}>
             <View style={styles.welcomeRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.welcomeTitle, { color: colors.foreground }]}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.welcomeTitle, { color: colors.foreground }]} numberOfLines={2}>
                   {isNewUser(currentUser?.createdAt) ? 'Welcome' : 'Welcome back'}, {currentUser?.name ? currentUser.name.split(' ')[0] : 'Admin'}!
                 </Text>
                 <Text style={[styles.welcomeSub, { color: colors.mutedForeground }]}>
                   Here's what's happening across the platform today.
                 </Text>
               </View>
-              <View style={{ gap: 6 }}>
+              <View style={{ flexShrink: 0, gap: 6 }}>
                 <TouchableOpacity onPress={() => setUserModal({ mode: 'create' })} style={[styles.welcomeActionBtn, { backgroundColor: colors.primary }]}>
                   <Users size={13} color="#fff" />
                   <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Add User</Text>
@@ -398,7 +398,7 @@ export default function AdminDashboardScreen({ onNavigate, initialTab }: { onNav
               ) : (
                 announcements.slice(0, 4).map((a) => (
                   <View key={a.id} style={[styles.row, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]}>
-                    <View style={{ flex: 1, gap: 2 }}>
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                       <View style={styles.rowBadges}>
                         <Badge text={a.priority} color={a.priority === 'high' ? colors.danger : colors.warning} bg={a.priority === 'high' ? colors.dangerSoft : colors.warningSoft} />
                         <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>{formatRelative(a.createdAt)}</Text>
@@ -424,13 +424,13 @@ export default function AdminDashboardScreen({ onNavigate, initialTab }: { onNav
               ) : (
                 logs.slice(0, 5).map((l) => (
                   <TouchableOpacity key={l.id} onPress={() => setSelectedLog(l)} style={[styles.row, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]}>
-                    <View style={{ flex: 1, gap: 2 }}>
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                       <View style={styles.rowBadges}>
                         <Badge text={l.action} color={l.action === 'USER_LOGIN' ? colors.success : colors.primary} />
                         <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>{formatRelative(l.timestamp)}</Text>
                       </View>
                       <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '600' }} numberOfLines={1}>{l.details}</Text>
-                      <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>{l.userName} · {l.userRole}</Text>
+                      <Text style={{ color: colors.mutedForeground, fontSize: 11 }} numberOfLines={1}>{l.userName} · {l.userRole}</Text>
                     </View>
                   </TouchableOpacity>
                 ))
@@ -453,12 +453,12 @@ export default function AdminDashboardScreen({ onNavigate, initialTab }: { onNav
               />
             </View>
             <View style={styles.filterRow}>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <SegmentedButtons options={ALL_ROLES} value={userRoleFilter} onChange={setUserRoleFilter} />
               </View>
             </View>
             <View style={styles.filterRow}>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <SegmentedButtons options={ALL_STATUSES} value={userStatusFilter} onChange={setUserStatusFilter} />
               </View>
             </View>
@@ -544,13 +544,13 @@ export default function AdminDashboardScreen({ onNavigate, initialTab }: { onNav
             ) : (
               logs.map((l) => (
                 <TouchableOpacity key={l.id} onPress={() => setSelectedLog(l)} style={[styles.row, { borderColor: colors.border, backgroundColor: colors.card }]}>
-                  <View style={{ flex: 1, gap: 2 }}>
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <View style={styles.rowBadges}>
                       <Badge text={l.action} color={l.action === 'USER_LOGIN' ? colors.success : colors.primary} />
                       <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>{formatExact(l.timestamp)}</Text>
                     </View>
-                    <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '600' }}>{l.details}</Text>
-                    <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>{l.userName} · {l.userRole}</Text>
+                    <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '600' }} numberOfLines={2}>{l.details}</Text>
+                    <Text style={{ color: colors.mutedForeground, fontSize: 11 }} numberOfLines={1}>{l.userName} · {l.userRole}</Text>
                   </View>
                 </TouchableOpacity>
               ))
@@ -630,7 +630,7 @@ export default function AdminDashboardScreen({ onNavigate, initialTab }: { onNav
               <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '800' }}>Backup & Maintenance</Text>
               <TouchableOpacity onPress={handleDownloadBackup} disabled={backupLoading} style={[styles.settingsAction, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]}>
                 <Download size={18} color={colors.primary} />
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '700' }}>{backupLoading ? 'Creating Backup...' : 'Download System Backup'}</Text>
                   <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>Fetch the latest system backup data</Text>
                 </View>
@@ -638,7 +638,7 @@ export default function AdminDashboardScreen({ onNavigate, initialTab }: { onNav
               </TouchableOpacity>
               <TouchableOpacity onPress={() => setSettings(DEFAULT_SETTINGS)} style={[styles.settingsAction, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]}>
                 <RotateCcw size={18} color={colors.warning} />
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '700' }}>Reset to Defaults</Text>
                   <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>Restore default settings (unsaved until you click Save)</Text>
                 </View>
@@ -787,7 +787,7 @@ export default function AdminDashboardScreen({ onNavigate, initialTab }: { onNav
                 onPress={() => { setDetailCard(null); setUserRoleFilter(role); setUserStatusFilter('all'); setTab('users'); }}
                 style={[styles.detailRow, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]}
               >
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '700' }}>{label}</Text>
                 </View>
                 <Badge text={String(count)} color={colors.danger} bg={colors.dangerSoft} />
@@ -799,7 +799,7 @@ export default function AdminDashboardScreen({ onNavigate, initialTab }: { onNav
             onPress={() => { setDetailCard(null); setUserRoleFilter('all'); setUserStatusFilter('suspended'); setTab('users'); }}
             style={[styles.detailRow, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]}
           >
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '700' }}>Suspended Accounts</Text>
             </View>
             <Badge text={String(users.filter((u) => u.status === 'suspended').length)} color={colors.foreground} bg="rgba(148,163,184,0.15)" />
@@ -844,21 +844,21 @@ export default function AdminDashboardScreen({ onNavigate, initialTab }: { onNav
         {selectedLog && (
           <View style={{ gap: 10 }}>
             <View style={[styles.detailRow, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]}>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.detailLabel}>Event Action</Text>
-                <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '700' }}>{selectedLog.action}</Text>
-                <Text style={{ color: colors.mutedForeground, fontSize: 10, fontFamily: 'monospace' }}>ID: {selectedLog.id}</Text>
+                <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '700' }} numberOfLines={2}>{selectedLog.action}</Text>
+                <Text style={{ color: colors.mutedForeground, fontSize: 10, fontFamily: 'monospace' }} numberOfLines={1}>ID: {selectedLog.id}</Text>
               </View>
             </View>
             <View style={[styles.detailRow, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]}>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.detailLabel}>Triggered By</Text>
-                <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '700' }}>{selectedLog.userName}</Text>
-                <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>Role: {selectedLog.userRole}</Text>
+                <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>{selectedLog.userName}</Text>
+                <Text style={{ color: colors.mutedForeground, fontSize: 10 }} numberOfLines={1}>Role: {selectedLog.userRole}</Text>
               </View>
             </View>
             <View style={[styles.detailRow, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]}>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.detailLabel}>Origin & Timestamp</Text>
                 <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '600', fontFamily: 'monospace' }}>
                   IP: {selectedLog.ipAddress || '127.0.0.1'}
@@ -869,7 +869,18 @@ export default function AdminDashboardScreen({ onNavigate, initialTab }: { onNav
               </View>
             </View>
             <View style={[styles.detailRow, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]}>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.detailLabel}>Device & Browser</Text>
+                <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }} numberOfLines={2}>
+                  {selectedLog.device || 'Web Browser'}
+                </Text>
+                <Text style={{ color: colors.mutedForeground, fontSize: 11 }} numberOfLines={2}>
+                  {selectedLog.browser || 'Chrome/Edge'}
+                </Text>
+              </View>
+            </View>
+            <View style={[styles.detailRow, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.detailLabel}>Event Description</Text>
                 <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 19 }}>{selectedLog.details}</Text>
               </View>
@@ -1100,7 +1111,7 @@ function ClassRosterModal({ subject, students, onClose, colors, onRefresh }: {
                   <View style={[styles.checkCircle, { borderColor: sel ? colors.primary : colors.border, backgroundColor: sel ? colors.primary : 'transparent' }]}>
                     {sel && <Check size={12} color="#fff" />}
                   </View>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }}>{s.name}</Text>
                     <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>{s.email}</Text>
                   </View>
@@ -1120,7 +1131,7 @@ function ClassRosterModal({ subject, students, onClose, colors, onRefresh }: {
             ) : (
               roster.map((s) => (
                 <View key={s.id} style={[styles.detailRow, { borderColor: colors.border }]}>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }}>{s.name}</Text>
                     <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>{s.email}</Text>
                   </View>
@@ -1146,7 +1157,7 @@ function ToggleRow({ label, caption, value, onValueChange, colors }: {
 }) {
   return (
     <View style={[styles.row, { borderColor: colors.border, backgroundColor: colors.surfaceAlt, padding: 12 }]}>
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }}>{label}</Text>
         <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>{caption}</Text>
       </View>

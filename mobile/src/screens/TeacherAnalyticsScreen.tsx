@@ -44,7 +44,7 @@ export default function TeacherAnalyticsScreen({ onNavigate }: { onNavigate?: (t
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={styles.content}>
       <View style={[styles.banner, { backgroundColor: colors.surfaceAlt }]}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[styles.bannerTitle, { color: colors.foreground }]}>Class Insights</Text>
           <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>
             Performance across your subjects and students.
@@ -207,11 +207,11 @@ export default function TeacherAnalyticsScreen({ onNavigate }: { onNavigate?: (t
                 </Text>
                 {detailSubject.atRiskStudents.map((stu) => (
                   <View key={stu.id} style={[styles.detailRow, { borderColor: colors.border }]}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }}>{stu.name}</Text>
-                      <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>Average below the 70% passing mark</Text>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>{stu.name}</Text>
+                      <Text style={{ color: colors.mutedForeground, fontSize: 10 }} numberOfLines={1}>Average below the 70% passing mark</Text>
                     </View>
-                    <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '800' }}>{stu.averageScore}%</Text>
+                    <Text style={{ flexShrink: 0, color: colors.danger, fontSize: 12, fontWeight: '800' }}>{stu.averageScore}%</Text>
                   </View>
                 ))}
               </View>

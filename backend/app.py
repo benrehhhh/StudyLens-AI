@@ -153,7 +153,7 @@ CORS(
     app,
     origins=ALLOWED_ORIGINS,
     supports_credentials=True,
-    allow_headers=["Content-Type", "Authorization", "X-CSRF-Token", "X-Client-Type"],
+    allow_headers=["Content-Type", "Authorization", "X-CSRF-Token", "X-Client-Type", "X-Client-Platform"],
 )
 
 # Structured request logging + request ID middleware (P2-14).

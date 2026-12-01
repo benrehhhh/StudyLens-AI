@@ -25,12 +25,11 @@ import {
   GraduationCap,
   UserCheck,
   ShieldCheck,
-  Link,
   RefreshCw,
   Check,
 } from 'lucide-react-native';
 import { useAuth, UserRole, TwoFactorRequiredError, TwoFactorPending, EmailVerificationRequiredError } from '../context/AuthContext';
-import { apiRequestResetOtp, apiResetPassword, apiVerifyResetOtp, setApiBaseUrl, getApiBaseUrl, EmailVerificationPending } from '../services/api';
+import { apiRequestResetOtp, apiResetPassword, apiVerifyResetOtp, EmailVerificationPending } from '../services/api';
 import { STORAGE_KEYS, getJSON, setJSON } from '../utils/storage';
 import { getRememberPreference, setRememberPreference, readRememberedEmail, writeRememberedEmail } from '../utils/authPreferences';
 import { checkPasswordStrength } from '../utils/password';
@@ -67,9 +66,6 @@ export default function LoginScreen({ navigation, onBack }: any) {
   const [forgotMsgType, setForgotMsgType] = useState<'success' | 'error'>('error');
   const [forgotDevCode, setForgotDevCode] = useState('');
   const [forgotSubmitting, setForgotSubmitting] = useState(false);
-
-  const [serverUrl, setServerUrlState] = useState(getApiBaseUrl());
-  const [serverUrlStatus, setServerUrlStatus] = useState<'idle' | 'connected' | 'error'>('idle');
 
   const [twoFactorPending, setTwoFactorPending] = useState<TwoFactorPending | null>(null);
   const [twoFactorCode, setTwoFactorCode] = useState('');
@@ -160,23 +156,6 @@ export default function LoginScreen({ navigation, onBack }: any) {
       setForgotMsg((err as Error).message || 'Could not issue a reset code.');
     } finally {
       setForgotSubmitting(false);
-    }
-  };
-
-  const handleSaveServerUrl = async () => {
-    setServerUrlStatus('idle');
-    const url = serverUrl.trim();
-    if (!url) {
-      setServerUrlStatus('error');
-      return;
-    }
-    const normalized = url.replace(/\/+$/, '');
-    try {
-      setApiBaseUrl(normalized);
-      setServerUrlState(normalized);
-      setServerUrlStatus('connected');
-    } catch {
-      setServerUrlStatus('error');
     }
   };
 
@@ -489,54 +468,6 @@ export default function LoginScreen({ navigation, onBack }: any) {
                   {field(lastName, setLastName, 'Last name', <UserIcon size={16} color={colors.mutedForeground} />)}
                 </View>
               )}
-
-              {/* Server URL override */}
-              <View style={{ gap: 8, marginBottom: 6 }}>
-                <View style={[styles.inputWrap, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
-                  <View style={styles.inputIcon}>
-                    <Link size={16} color={colors.mutedForeground} />
-                  </View>
-                  <TextInput
-                    value={serverUrl}
-                    onChangeText={setServerUrlState}
-                    placeholder="https://api.studylens.edu/api"
-                    placeholderTextColor={colors.mutedForeground}
-                    autoCapitalize="none"
-                    style={[styles.input, { color: colors.foreground }]}
-                  />
-                </View>
-                <TouchableOpacity
-                  onPress={handleSaveServerUrl}
-                  style={[
-                    styles.submitBtn,
-                    {
-                      backgroundColor:
-                        serverUrlStatus === 'connected'
-                          ? colors.accent
-                          : serverUrlStatus === 'error'
-                            ? colors.danger
-                            : colors.primary,
-                    },
-                  ]}
-                >
-                  <Text style={styles.submitText}>
-                    {serverUrlStatus === 'connected'
-                      ? 'Server saved'
-                      : serverUrlStatus === 'error'
-                        ? 'Invalid server'
-                        : 'Save server URL'}
-                  </Text>
-                </TouchableOpacity>
-                {serverUrlStatus !== 'idle' && (
-                  <Text style={{ color: colors.mutedForeground, fontSize: 11, textAlign: 'center', marginTop: 2 }}>
-                    {serverUrlStatus === 'connected'
-                      ? 'Connected to ' + serverUrl
-                      : serverUrlStatus === 'error'
-                        ? 'Could not reach server'
-                        : ''}
-                  </Text>
-                )}
-              </View>
 
               {!emailVerifyPending && field(email, setEmail, 'Enter your email', <Mail size={16} color={colors.mutedForeground} />, false, { keyboardType: 'email-address' })}
 

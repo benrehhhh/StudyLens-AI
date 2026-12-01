@@ -166,6 +166,8 @@ export interface ActivityLog {
   action: string;
   details: string;
   ipAddress?: string;
+  device?: string;
+  browser?: string;
   timestamp: string;
 }
 

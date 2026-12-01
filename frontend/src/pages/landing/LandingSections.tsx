@@ -1,5 +1,4 @@
 import { ArrowRight, BookOpen, Brain, CheckCircle2, Moon, PieChart, Sparkles, Star, Sun, Users } from "lucide-react";
-import MobileAppBanner from "../../components/MobileAppBanner";
 import { Button } from "../../components/ui/button";
 import type { LandingAuthController } from "./useLandingAuth";
 
@@ -25,8 +24,6 @@ export function LandingSections({ auth }: { auth: LandingAuthController }) {
 
   return (
     <div className={`min-h-screen font-sans bg-background text-foreground ${darkMode ? "dark" : ""}`}>
-      <MobileAppBanner darkMode={darkMode} />
-
       <header className="sticky top-0 z-50 bg-card/90 backdrop-blur border-b border-border px-5 sm:px-10 py-3 flex items-center justify-between">
         <button className="flex items-center gap-3 cursor-pointer" onClick={() => scrollToSection("home")}>
           <Logo />

@@ -74,20 +74,20 @@ function useMenuItems(role: UserRole): MenuItem[] {
     { key: 'ai-assistant', label: 'AI Study Assistant', Icon: Sparkles },
     { key: 'quiz', label: 'Quizzes & Tests', Icon: CheckSquare },
     { key: 'flashcards', label: 'Flashcards', Icon: Layers },
-    { key: 'analytics', label: 'My Progress', Icon: TrendingUp },
+    { key: 'analytics', label: 'Adaptive Progress', Icon: TrendingUp },
     { key: 'announcements', label: 'Announcements', Icon: Bell, badge: announceBadge > 0 ? String(announceBadge) : undefined },
   ];
 
   const teacherMenuItems: MenuItem[] = [
     { key: 'dashboard', label: 'Teacher Dashboard', Icon: LayoutDashboard },
     { key: 'subjects', label: 'Manage Subjects', Icon: FolderKanban },
-    { key: 'materials', label: 'Upload Materials', Icon: BookOpen },
-    { key: 'ai-assistant', label: 'AI Study Assistant', Icon: Sparkles },
-    { key: 'quiz', label: 'Assessments', Icon: CheckSquare },
+    { key: 'materials', label: 'Upload & Manage Materials', Icon: BookOpen },
+    { key: 'ai-assistant', label: 'Resource Creator', Icon: Sparkles },
+    { key: 'quiz', label: 'Assessment Management', Icon: CheckSquare },
     { key: 'flashcards', label: 'Flashcards', Icon: Layers },
-    { key: 'analytics', label: 'Student Progress', Icon: TrendingUp },
+    { key: 'analytics', label: 'Student Progress Monitoring', Icon: TrendingUp },
     { key: 'reports', label: 'Reports & Analytics', Icon: FileText },
-    { key: 'announcements', label: 'Class Announcements', Icon: Bell, badge: announceBadge > 0 ? String(announceBadge) : undefined },
+    { key: 'announcements', label: 'Announcements', Icon: Bell, badge: announceBadge > 0 ? String(announceBadge) : undefined },
   ];
 
   const adminMenuItems: MenuItem[] = [

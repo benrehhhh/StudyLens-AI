@@ -271,7 +271,7 @@ export default function FlashcardsScreen({
         <View style={[styles.bannerIcon, { backgroundColor: colors.primary }]}>
           <Layers size={18} color="#fff" />
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.bannerTitle}>Flashcard Decks</Text>
           <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>
             {decks.length} deck{decks.length === 1 ? '' : 's'} available

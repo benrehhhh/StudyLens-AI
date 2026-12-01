@@ -64,7 +64,7 @@ export default function NotificationsScreen({ onNavigate, onOpenQuiz }: { onNavi
         <View style={[styles.bannerIcon, { backgroundColor: colors.warning }]}>
           <Bell size={18} color="#fff" />
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[styles.bannerTitle, { color: colors.foreground }]}>Notifications</Text>
           <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>
             {unreadCount} unread
@@ -100,9 +100,9 @@ export default function NotificationsScreen({ onNavigate, onOpenQuiz }: { onNavi
                   <View style={[styles.itemIcon, { backgroundColor: isAnnouncement ? 'rgba(139,92,246,0.14)' : 'rgba(245,158,11,0.14)' }]}>
                     {isAnnouncement ? <Megaphone size={16} color="#8b5cf6" /> : <Bell size={16} color="#d97706" />}
                   </View>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <View style={styles.itemTop}>
-                      <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
+                      <Text style={{ flex: 1, minWidth: 0, color: colors.foreground, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
                         {b.title}
                       </Text>
                       <Badge text={isAnnouncement ? b.tag || 'Announcement' : 'Notice'} color={isAnnouncement ? '#8b5cf6' : '#d97706'} bg={colors.card} />
@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
   banner: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, padding: 16 },
   bannerIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   bannerTitle: { fontSize: 16, fontWeight: '800' },
-  markAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
+  markAllBtn: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
   panel: { borderRadius: 16, borderWidth: 1, padding: 16 },
   itemCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderRadius: 14, borderWidth: 1, padding: 14 },
   itemIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

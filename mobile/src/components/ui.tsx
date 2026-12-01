@@ -7,6 +7,7 @@ import {
   Modal as RNModal,
   TextInput,
   ActivityIndicator,
+  ScrollView,
   Platform,
 } from 'react-native';
 import { X } from 'lucide-react-native';
@@ -51,7 +52,10 @@ export const Badge: React.FC<{ color?: string; bg?: string; text?: string; child
     <View style={[styles.badge, { backgroundColor: bg || colors.primarySoft }]}>
       {children}
       {text && (
-        <Text style={{ color: color || colors.primary, fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4, fontFamily: mono ? 'monospace' : undefined }}>
+        <Text
+          numberOfLines={1}
+          style={{ color: color || colors.primary, fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4, fontFamily: mono ? 'monospace' : undefined }}
+        >
           {text}
         </Text>
       )}
@@ -69,12 +73,14 @@ export const SectionHeader: React.FC<{ title: string; subtitle?: string; actionL
   const { colors } = useTheme();
   return (
     <View style={styles.sectionHeader}>
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>{title}</Text>
-        {subtitle && <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 2 }}>{subtitle}</Text>}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={[styles.sectionTitle, { color: colors.foreground }]}>{title}</Text>
+        {subtitle && (
+          <Text numberOfLines={2} style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 2 }}>{subtitle}</Text>
+        )}
       </View>
       {actionLabel && (
-        <TouchableOpacity onPress={onAction}>
+        <TouchableOpacity onPress={onAction} style={{ flexShrink: 0 }}>
           <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '700' }}>{actionLabel}</Text>
         </TouchableOpacity>
       )}
@@ -95,12 +101,14 @@ export const StatCard: React.FC<{ label: string; value: string; delta?: string; 
   const { colors } = useTheme();
   return (
     <Card style={styles.statCard} onPress={onPress}>
-      <View style={{ flex: 1, gap: 4 }}>
-        <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>{label}</Text>
-        <Text style={[styles.statValue, { color: colors.foreground }]}>{value}</Text>
-        {delta && <Text style={{ color: deltaColor || colors.success, fontSize: 11, fontWeight: '600' }}>{delta}</Text>}
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        <Text numberOfLines={1} style={[styles.statLabel, { color: colors.mutedForeground }]}>{label}</Text>
+        <Text numberOfLines={1} style={[styles.statValue, { color: colors.foreground }]}>{value}</Text>
+        {delta && (
+          <Text numberOfLines={1} style={{ color: deltaColor || colors.success, fontSize: 11, fontWeight: '600' }}>{delta}</Text>
+        )}
       </View>
-      <View style={[styles.statIcon, { backgroundColor: iconBg || colors.indigoSoft }]}>{icon}</View>
+      <View style={[styles.statIcon, { flexShrink: 0, backgroundColor: iconBg || colors.indigoSoft }]}>{icon}</View>
     </Card>
   );
 };
@@ -136,7 +144,7 @@ export const Modal: React.FC<{ visible: boolean; onClose: () => void; title?: st
         <View style={[styles.modalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           {(title || subtitle) && (
             <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-              <View style={{ flex: 1, paddingRight: 24 }}>
+              <View style={{ flex: 1, minWidth: 0, paddingRight: 24 }}>
                 {title && <Text style={[styles.modalTitle, { color: colors.foreground }]}>{title}</Text>}
                 {subtitle && <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 2 }}>{subtitle}</Text>}
               </View>
@@ -145,7 +153,15 @@ export const Modal: React.FC<{ visible: boolean; onClose: () => void; title?: st
               </TouchableOpacity>
             </View>
           )}
-          {children}
+          <ScrollView
+            style={{ flexShrink: 1 }}
+            contentContainerStyle={{ flexGrow: 0 }}
+            keyboardShouldPersistTaps="handled"
+            nestedScrollEnabled
+            showsVerticalScrollIndicator={false}
+          >
+            {children}
+          </ScrollView>
         </View>
       </View>
     </RNModal>
@@ -410,7 +426,7 @@ const styles = StyleSheet.create({
   badge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   sectionTitle: { fontSize: 17, fontWeight: '800' },
-  statCard: { width: '30%', flexGrow: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', minHeight: 92 },
+  statCard: { width: '48%', flexGrow: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', minHeight: 92 },
   statLabel: { fontSize: 12, fontWeight: '600' },
   statValue: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
   statIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },

@@ -155,7 +155,7 @@ export default function DashboardScreen({
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={styles.content}>
       <View style={styles.welcomeRow}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[styles.welcomeTitle, { color: colors.foreground }]}>
             {studentName ? `${isNewUser(currentUser?.createdAt) ? 'Welcome' : 'Welcome back'}, ${studentName}!` : `${isNewUser(currentUser?.createdAt) ? 'Welcome' : 'Welcome back'}!`}
           </Text>
@@ -168,7 +168,7 @@ export default function DashboardScreen({
           <View style={[styles.resumeIcon, { backgroundColor: colors.warning }]}>
             <RotateCcw size={16} color="#fff" />
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={[styles.resumeTitle, { color: colors.foreground }]}>{resumableQuiz.quizTitle}</Text>
             <Text
               style={{
@@ -234,7 +234,7 @@ export default function DashboardScreen({
                   </Text>
                   <View style={styles.activityMetaRow}>
                     <Text style={{ color: colors.success, fontSize: 11, fontWeight: '700' }}>{a.percentage}%</Text>
-                    <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>{a.subjectName}</Text>
+                    <Text style={{ flexShrink: 1, color: colors.mutedForeground, fontSize: 11 }} numberOfLines={1}>{a.subjectName}</Text>
                   </View>
                   <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>{new Date(a.completedAt).toLocaleDateString()}</Text>
                 </View>
@@ -276,7 +276,7 @@ export default function DashboardScreen({
                   </Text>
                   <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>{s.code}</Text>
                 </View>
-                <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                <View style={{ flexShrink: 0, alignItems: 'flex-end', gap: 2 }}>
                   <Text style={{ color: colors.mutedForeground, fontSize: 11, fontWeight: '600' }}>
                     {s.materialCount ?? 0} materials
                   </Text>
@@ -325,7 +325,7 @@ export default function DashboardScreen({
                   onNavigate('subjects');
                 }}
               >
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
                     {s.code} — {s.name}
                   </Text>
@@ -358,13 +358,13 @@ export default function DashboardScreen({
                   onNavigate('analytics');
                 }}
               >
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
                     {a.quizTitle}
                   </Text>
-                  <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>{a.subjectName}</Text>
+                  <Text style={{ color: colors.mutedForeground, fontSize: 11 }} numberOfLines={1}>{a.subjectName}</Text>
                 </View>
-                <Text style={{ color: a.percentage >= 70 ? colors.success : colors.danger, fontSize: 12, fontWeight: '800' }}>
+                <Text style={{ flexShrink: 0, color: a.percentage >= 70 ? colors.success : colors.danger, fontSize: 12, fontWeight: '800' }}>
                   {a.percentage}%
                 </Text>
                 <ChevronRight size={16} color={colors.mutedForeground} />
@@ -394,13 +394,13 @@ export default function DashboardScreen({
                   onNavigate('analytics');
                 }}
               >
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
                     {a.quizTitle}
                   </Text>
-                  <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>{a.subjectName}</Text>
+                  <Text style={{ color: colors.mutedForeground, fontSize: 11 }} numberOfLines={1}>{a.subjectName}</Text>
                 </View>
-                <Text style={{ color: a.percentage >= 70 ? colors.success : colors.danger, fontSize: 12, fontWeight: '800' }}>
+                <Text style={{ flexShrink: 0, color: a.percentage >= 70 ? colors.success : colors.danger, fontSize: 12, fontWeight: '800' }}>
                   {a.percentage}%
                 </Text>
                 <ChevronRight size={16} color={colors.mutedForeground} />
@@ -431,7 +431,7 @@ export default function DashboardScreen({
                 else onNavigate('ai-assistant');
               }}
             >
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }}>{t}</Text>
                 <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>Tap to study with AI</Text>
               </View>
@@ -457,7 +457,7 @@ export default function DashboardScreen({
                     else onNavigate('ai-assistant');
                   }}
                 >
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }}>{t}</Text>
                   </View>
                   <Text style={{ color: colors.success, fontSize: 10, fontWeight: '800' }}>MASTERED</Text>
@@ -499,8 +499,8 @@ const styles = StyleSheet.create({
   activityTitle: { fontSize: 13, fontWeight: '700' },
   activityMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   subjectRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  subjectName: { fontSize: 12, fontWeight: '700' },
-  subjectPct: { fontSize: 12, fontWeight: '600' },
+  subjectName: { flex: 1, minWidth: 0, fontSize: 12, fontWeight: '700' },
+  subjectPct: { flexShrink: 0, fontSize: 12, fontWeight: '600' },
   progressTrack: { height: 10, borderRadius: 99, overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 99 },
   enrolledRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 12, padding: 12 },

@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { FileText, BarChart2, Plus, Trash2, Users, GraduationCap, Sparkles, X, Check, Download } from 'lucide-react-native';
 import { useTheme } from '../theme/ThemeContext';
@@ -174,7 +174,7 @@ const removeReport = async (id: string) => {
         <View style={[styles.headerIcon, { backgroundColor: colors.primary }]}>
           <FileText size={20} color="#fff" />
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[styles.headerTitle, { color: colors.foreground }]}>Reports & Analytics</Text>
           <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>Generate and review academic reports</Text>
         </View>
@@ -189,7 +189,7 @@ const removeReport = async (id: string) => {
             style={[styles.typeCard, { backgroundColor: colors.card, borderColor: colors.border }]}
           >
             <View style={[styles.typeIcon, { backgroundColor: colors.primary }]}>{rt.icon}</View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '700' }}>{rt.key}</Text>
               <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 2 }}>
                 {rt.key === 'Student Performance' ? 'Per-student progress summary' : rt.key === 'Quiz Analytics' ? 'Attempt & pass-rate stats' : rt.key === 'Subject Summary' ? 'Materials, quizzes & scores' : 'AI generation volume'}
@@ -212,10 +212,10 @@ const removeReport = async (id: string) => {
                   <View style={styles.reportTags}>
                     <Badge text={r.reportType} color={colors.primary} bg={colors.indigoSoft} />
                   </View>
-                  <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '800' }}>{r.title}</Text>
-                  <Text style={{ color: colors.mutedForeground, fontSize: 10, fontFamily: 'monospace' }}>{r.generatedAt}</Text>
+                  <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '800' }} numberOfLines={2}>{r.title}</Text>
+                  <Text style={{ color: colors.mutedForeground, fontSize: 10, fontFamily: 'monospace' }} numberOfLines={1}>{r.generatedAt}</Text>
                 </View>
-<View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View style={{ flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <TouchableOpacity onPress={() => setViewing(r)} style={[styles.iconBtn, { backgroundColor: colors.indigoSoft }]}>
                     <BarChart2 size={16} color={colors.primary} />
                   </TouchableOpacity>

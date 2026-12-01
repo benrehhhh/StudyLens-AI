@@ -416,7 +416,7 @@ export default function ProfileScreen({ onNavigate }: { onNavigate: (tab: string
           </Text>
           {!showPasswordChange ? (
             <TouchableOpacity onPress={() => setShowPasswordChange(true)} style={[styles.securityRow, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]} activeOpacity={0.7}>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={[styles.securityTitle, { color: colors.foreground }]}>Password Authentication</Text>
                 <Text style={[styles.securitySub, { color: colors.mutedForeground }]}>Keep your StudyLens account protected</Text>
               </View>
@@ -448,7 +448,7 @@ export default function ProfileScreen({ onNavigate }: { onNavigate: (tab: string
             recentActivity.map((log) => (
               <View key={log.id} style={[styles.activityItem, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
                 <Activity size={14} color={colors.primary} style={{ marginTop: 1 }} />
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '800' }}>{actionLabel(log.action)}</Text>
                   <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>{log.details || actionLabel(log.action)}</Text>
                   <RelativeTime iso={log.timestamp} />
@@ -464,7 +464,7 @@ export default function ProfileScreen({ onNavigate }: { onNavigate: (tab: string
       {/* Account Stats */}
       <Card style={styles.panel}>
         <SectionHeader title={t("Account Stats", language)} />
-        <View style={{ flexDirection: 'row', flexWrap: 'nowrap', gap: 8, overflow: 'hidden' }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <View style={[styles.statItem, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
             <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 }}>{t("Quizzes Taken", language)}</Text>
             <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: '900', marginTop: 3 }}>{stats.quizzesTaken}</Text>
@@ -498,7 +498,7 @@ const styles = StyleSheet.create({
   avatarText: { fontSize: 26, fontWeight: '900', color: '#fff' },
   bannerBody: { gap: 8 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  bannerName: { fontSize: 20, fontWeight: '800', color: '#fff', maxWidth: '100%' },
+  bannerName: { flexShrink: 1, fontSize: 20, fontWeight: '800', color: '#fff', maxWidth: '100%' },
   bannerEmail: { color: 'rgba(255,255,255,0.85)', fontSize: 13 },
   bannerMeta: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -515,8 +515,8 @@ const styles = StyleSheet.create({
   securityRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderWidth: 1, borderRadius: 12, padding: 14 },
   securityTitle: { fontSize: 14, fontWeight: '700' },
   securitySub: { fontSize: 12, marginTop: 2 },
-  changePwBtn: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
+  changePwBtn: { flexShrink: 0, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
   securityForm: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 12 },
-  statItem: { flexDirection: 'column', gap: 4, alignItems: 'center', minWidth: 110, padding: 12, borderRadius: 12 },
+  statItem: { flexBasis: '47%', flexGrow: 1, minWidth: 0, flexDirection: 'column', gap: 4, alignItems: 'center', padding: 12, borderRadius: 12 },
   activityItem: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12 },
 });

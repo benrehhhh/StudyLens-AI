@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View, ScrollView, TouchableOpacity } from 'react-native';
+import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Platform } from 'react-native';
 import { saveTextFile } from '../utils/fileExport';
 import { Download, Award, Flame, Target, BookOpen, Sparkles, FileText, ChevronRight, CheckCircle2 } from 'lucide-react-native';
 import { useTheme } from '../theme/ThemeContext';
@@ -89,7 +89,7 @@ export default function AnalyticsScreen({
     if (!getAuthToken()) return;
     let cancelled = false;
     fetch(`${getApiBaseUrl()}/recommendations/${userId}`, {
-      headers: { 'X-Client-Type': 'mobile', Authorization: `Bearer ${getAuthToken()}` },
+      headers: { 'X-Client-Type': 'mobile', 'X-Client-Platform': Platform.OS, Authorization: `Bearer ${getAuthToken()}` },
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: ServerRecommendation[] | null) => {
@@ -162,7 +162,7 @@ export default function AnalyticsScreen({
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={styles.content}>
       <View style={[styles.banner, { backgroundColor: colors.surfaceAlt }]}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[styles.bannerTitle, { color: colors.foreground }]}>Progress Analytics</Text>
           <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>
             Based on your recorded quiz attempts.
@@ -201,7 +201,7 @@ export default function AnalyticsScreen({
                   onNavigate('quiz');
                 }}
               >
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
                     {a.quizTitle}
                   </Text>
@@ -237,7 +237,7 @@ export default function AnalyticsScreen({
                   onNavigate('quiz');
                 }}
               >
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
                     {a.quizTitle}
                   </Text>
@@ -286,7 +286,7 @@ export default function AnalyticsScreen({
                     onNavigate('quiz');
                   }}
                 >
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
                       {a.quizTitle}
                     </Text>
@@ -323,7 +323,7 @@ export default function AnalyticsScreen({
                     else onNavigate('ai-assistant');
                   }}
                 >
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }}>
                       {topicName}
                     </Text>
@@ -377,7 +377,7 @@ export default function AnalyticsScreen({
                 <View style={[styles.recoIcon, { backgroundColor: colors.dangerSoft }]}>
                   <Target size={16} color={colors.danger} />
                 </View>
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '800' }}>{rec.weakTopic}</Text>
                   <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 2 }}>
                     {typeof rec.accuracyPercentage === 'number' ? `${rec.accuracyPercentage}% accuracy - ` : ''}
@@ -431,7 +431,7 @@ export default function AnalyticsScreen({
                 <View style={[styles.recoIcon, { backgroundColor: colors.dangerSoft }]}>
                   <Target size={16} color={colors.danger} />
                 </View>
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '800' }}>
                     {topicName}
                   </Text>
@@ -458,7 +458,7 @@ export default function AnalyticsScreen({
                   <View style={[styles.recoIcon, { backgroundColor: colors.successSoft }]}>
                     <CheckCircle2 size={16} color={colors.success} />
                   </View>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '800' }}>{topic}</Text>
                     <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 2 }}>
                       Mastered · now at {stat ? `${stat.accuracy}%` : '70%+'} accuracy
@@ -492,7 +492,7 @@ export default function AnalyticsScreen({
             <View style={[styles.attemptBadge, { backgroundColor: a.passed ? colors.successSoft : colors.dangerSoft }]}>
               <Text style={{ color: a.passed ? colors.success : colors.danger, fontSize: 11, fontWeight: '900' }}>{a.percentage}%</Text>
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
                 {a.quizTitle}
               </Text>
@@ -511,7 +511,7 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 32, gap: 14 },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, padding: 16 },
   bannerTitle: { fontSize: 16, fontWeight: '800' },
-  exportBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+  exportBtn: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   recoCard: { flexDirection: 'row', gap: 10, borderRadius: 12, borderWidth: 1, padding: 12, alignItems: 'center' },
   recoIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

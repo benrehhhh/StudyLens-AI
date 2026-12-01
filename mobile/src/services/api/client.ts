@@ -94,7 +94,10 @@ export function handleUnauthorized(res: Response): boolean {
   return true;
 }
 
-export const MOBILE_CLIENT_HEADERS = { 'X-Client-Type': 'mobile' } as const;
+export const MOBILE_CLIENT_HEADERS = {
+  'X-Client-Type': 'mobile',
+  'X-Client-Platform': Platform.OS,
+} as const;
 
 export function buildHeaders(extra?: Record<string, string>): Record<string, string> {
   const headers: Record<string, string> = {
@@ -240,7 +243,7 @@ export async function postForm<T>(path: string, form: FormData, fallback: Fallba
 }
 
 export const offlineError = (path: string): never => {
-  throw new Error(`Couldn't reach the StudyLens server at ${getApiBaseUrl()}${path}. Make sure the backend is running (0.0.0.0:5000) and your phone is on the same network as the computer. You can also set a Server URL on the login screen.`);
+  throw new Error(`Couldn't reach the StudyLens server at ${getApiBaseUrl()}${path}. Make sure the backend is running (0.0.0.0:5000) and your phone is on the same network as the computer.`);
 };
 
 export async function mutateJSON<T>(path: string, method: 'POST' | 'PUT' | 'DELETE', body?: unknown): Promise<T> {

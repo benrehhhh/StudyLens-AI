@@ -292,14 +292,14 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
       {/* Role header */}
       {isTeacher ? (
         <View style={[styles.banner, { backgroundColor: colors.surfaceAlt }]}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={[styles.bannerTitle, { color: colors.foreground }]}>Upload Course Material</Text>
             <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>Publish lecture files for your assigned students.</Text>
           </View>
         </View>
       ) : (
         <View style={[styles.banner, { backgroundColor: colors.surfaceAlt }]}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={[styles.bannerTitle, { color: colors.foreground }]}>Learning Materials</Text>
             <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>Course notes, reviewers, and self-study documents.</Text>
           </View>
@@ -412,14 +412,14 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
                   <View style={styles.matActions}>
                     <TouchableOpacity onPress={() => handleDownloadTxt(m)} style={[styles.actionBtn, styles.actionBtnFull, { backgroundColor: colors.surfaceAlt }]}>
                       <Download size={15} color={colors.foreground} />
-                      <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: '700' }}>Download</Text>
+                      <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 11, fontWeight: '700' }}>Download</Text>
                     </TouchableOpacity>
                     {onCreateNotes && (
                       <TouchableOpacity
                         onPress={() => onCreateNotes(m)}
                         style={[styles.actionBtn, styles.actionBtnFull, { backgroundColor: colors.primary, justifyContent: 'center' }]}
                       >
-                        <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Create Notes</Text>
+                        <Text numberOfLines={1} style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Create Notes</Text>
                       </TouchableOpacity>
                     )}
                     {canDeleteMaterial(m) && (
@@ -428,12 +428,12 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
                         style={[styles.actionBtn, styles.actionBtnFull, { backgroundColor: colors.dangerSoft }]}
                       >
                         <Trash2 size={15} color={colors.danger} />
-                        <Text style={{ color: colors.danger, fontSize: 11, fontWeight: '700' }}>Delete</Text>
+                        <Text numberOfLines={1} style={{ color: colors.danger, fontSize: 11, fontWeight: '700' }}>Delete</Text>
                       </TouchableOpacity>
                     )}
                     <TouchableOpacity onPress={() => openFlag(m)} style={[styles.actionBtn, styles.actionBtnFull, { backgroundColor: colors.warningSoft }]}>
                       <Flag size={15} color={colors.warning} />
-                      <Text style={{ color: colors.warning, fontSize: 11, fontWeight: '700' }}>Flag</Text>
+                      <Text numberOfLines={1} style={{ color: colors.warning, fontSize: 11, fontWeight: '700' }}>Flag</Text>
                     </TouchableOpacity>
                   </View>
                 </TouchableOpacity>
@@ -611,9 +611,9 @@ const styles = StyleSheet.create({
   panel: { borderRadius: 16, borderWidth: 1, padding: 16 },
   matCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 5 },
   matTitle: { fontSize: 14, fontWeight: '800' },
-  matActions: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
-  actionBtnFull: { flex: 1, justifyContent: 'center' },
+  matActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 8, borderRadius: 10 },
+  actionBtnFull: { flexBasis: '47%', flexGrow: 1, minWidth: 0, justifyContent: 'center' },
   previewPaper: { borderRadius: 12, padding: 14 },
   previewHeader: { gap: 6, marginBottom: 10 },
   previewTitle: { fontSize: 16, fontWeight: '800' },

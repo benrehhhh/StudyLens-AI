@@ -1282,7 +1282,7 @@ export default function AssessmentsScreen({
   return (
     <ScrollView ref={scrollRef} style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={styles.content}>
       <View style={[styles.banner, { backgroundColor: colors.surfaceAlt }]}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[styles.bannerTitle, { color: colors.foreground }]}>Assessments & Quizzes</Text>
           <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>
             Practice quizzes from your subjects, with instant feedback.
@@ -1304,7 +1304,7 @@ export default function AssessmentsScreen({
           style={[styles.resumeBanner, { backgroundColor: colors.warningSoft, borderColor: colors.warning }]}
         >
           <Play size={18} color={colors.warning} />
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={{ color: colors.warning, fontSize: 11, fontWeight: '800' }}>RESUME IN-PROGRESS QUIZ</Text>
             <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '800' }}>{resumable.quizTitle}</Text>
             <Text
@@ -1761,10 +1761,10 @@ export default function AssessmentsScreen({
             </View>
           )}
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Field label="Time limit (mins)" value={String(cqTime)} onChangeText={(t) => setCqTime(Math.max(1, Math.min(180, Number(t) || 1)))} placeholder="15" />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Field label="Topic tag (optional)" value={cqTopic} onChangeText={setCqTopic} placeholder="e.g. Cells" />
             </View>
           </View>
@@ -2128,7 +2128,7 @@ const styles = StyleSheet.create({
   downloadBtn: { padding: 6, borderRadius: 10, borderWidth: 1 },
   quizTitle: { fontSize: 15, fontWeight: '800' },
   quizMeta: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  quizActions: { flexDirection: 'row', gap: 10 },
+  quizActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   previewQ: { borderRadius: 12, borderWidth: 1, padding: 12, gap: 6 },
   pubBtn: {
     justifyContent: 'center',

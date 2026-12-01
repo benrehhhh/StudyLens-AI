@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -695,7 +695,7 @@ const confirmDeleteMaterial = (m: Material) => {
             <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
               <ShieldCheck size={16} color="#fff" />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '800' }} numberOfLines={1}>
                 {subject.teacherName || 'Faculty'}
               </Text>
@@ -720,7 +720,7 @@ const confirmDeleteMaterial = (m: Material) => {
                   <View style={[styles.avatar, { backgroundColor: colors.indigoSoft }]}>
                     <UserCheck size={15} color={colors.primary} />
                   </View>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
                       {s.name}
                     </Text>
@@ -739,7 +739,7 @@ const confirmDeleteMaterial = (m: Material) => {
       {tab === 'materials' && (
 <View style={[styles.panel, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={[styles.panelTitle, { color: colors.foreground }]}>
                 {'Materials'}
               </Text>
@@ -1020,11 +1020,11 @@ const confirmDeleteMaterial = (m: Material) => {
                     />
                   </View>
                   <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 18 }} numberOfLines={3}>{a.content}</Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 }}>
-                    <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 }}>
+                    <Text style={{ flex: 1, minWidth: 0, color: colors.mutedForeground, fontSize: 10 }} numberOfLines={1}>
                       {a.authorName} · {new Date(a.createdAt).toLocaleString()}
                     </Text>
-                    <Text style={{ color: colors.primary, fontSize: 10, fontWeight: '800' }}>View</Text>
+                    <Text style={{ flexShrink: 0, color: colors.primary, fontSize: 10, fontWeight: '800' }}>View</Text>
                   </View>
                 </TouchableOpacity>
               ))}
@@ -1061,7 +1061,7 @@ const confirmDeleteMaterial = (m: Material) => {
                   <View key={st.studentId} style={[styles.rowCard, { borderColor: colors.border, flexDirection: 'column', alignItems: 'stretch' }]}>
                     <View style={styles.rowMain}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                        <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '800', flex: 1 }} numberOfLines={1}>
+                        <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '800', flex: 1, minWidth: 0 }} numberOfLines={1}>
                           {st.studentName}
                         </Text>
                         <Badge
@@ -1088,7 +1088,7 @@ const confirmDeleteMaterial = (m: Material) => {
           ) : (
             <View style={{ gap: 12 }}>
               <View style={[styles.gradeCard, { backgroundColor: colors.primarySoft, borderColor: colors.primary }]}>
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ color: colors.mutedForeground, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 }}>
                     Final Grade
                   </Text>

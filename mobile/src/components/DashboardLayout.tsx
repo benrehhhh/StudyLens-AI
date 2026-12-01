@@ -57,6 +57,10 @@ export default function DashboardLayout({ menuItems, activeKey, onNavigate, onQu
 
   const role = (currentUser?.role === 'admin' ? 'admin' : currentUser?.role === 'teacher' ? 'teacher' : 'student') as UserRole;
 
+  // Mirror the web layout, where the topbar title is the active nav label.
+  const activeItem = menuItems.find((item) => item.key === activeKey);
+  const displayTitle = activeItem?.label || title;
+
   React.useEffect(() => {
     if (open) {
       translateX.setValue(-DRAWER_WIDTH);
@@ -124,7 +128,7 @@ export default function DashboardLayout({ menuItems, activeKey, onNavigate, onQu
               <Menu size={22} color={colors.foreground} />
             </TouchableOpacity>
           )}
-          <Text style={[styles.topbarTitle, { color: colors.foreground }]} numberOfLines={1}>{title}</Text>
+          <Text style={[styles.topbarTitle, { color: colors.foreground }]} numberOfLines={1}>{displayTitle}</Text>
         </View>
         <View style={styles.topbarRight}>
           <TouchableOpacity onPress={toggleTheme} style={styles.iconBtn}>
@@ -239,10 +243,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderBottomWidth: 1,
   },
-  topbarLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  topbarRight: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  topbarTitle: { fontSize: 18, fontWeight: '800' },
-  iconBtn: { padding: 4 },
+  topbarLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  topbarRight: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  topbarTitle: { flexShrink: 1, fontSize: 18, fontWeight: '800' },
+  iconBtn: { flexShrink: 0, padding: 4 },
   bellWrap: { position: 'relative', padding: 2 },
   bellDot: {
     position: 'absolute',
@@ -296,7 +300,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   navItemText: { fontSize: 13, fontWeight: '600', flex: 1 },
-  navBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
+  navBadge: { flexShrink: 0, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
   userBox: { borderTopWidth: 1, padding: 14, gap: 10 },
   userRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatarSm: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },

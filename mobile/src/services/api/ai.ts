@@ -53,7 +53,7 @@ export const aiGenerateDraft = async (
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err;
     throw new Error(
-      `Couldn't reach the StudyLens server at ${url}. Make sure the backend is running (0.0.0.0:5000) and your phone is on the same network as the computer. You can also set a Server URL on the login screen.`
+      `Couldn't reach the StudyLens server at ${url}. Make sure the backend is running (0.0.0.0:5000) and your phone is on the same network as the computer.`
     );
   }
   if (handleUnauthorized(res)) throw new Error('Your session has expired. Please sign in again.');

@@ -51,7 +51,7 @@ export default function SubjectsScreen({ onNavigate, onOpenSubject }: { onNaviga
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={styles.content}>
       <View style={[styles.banner, { backgroundColor: colors.surfaceAlt }]}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[styles.bannerTitle, { color: colors.foreground }]}>Subjects & Course Catalog</Text>
           <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>
             {isTeacher ? 'Course subjects shared with your enrolled students.' : 'Browse active course subjects and their materials.'}
@@ -127,14 +127,14 @@ export default function SubjectsScreen({ onNavigate, onOpenSubject }: { onNaviga
                 <Badge text={s.code} mono color={colors.primary} />
                 <ChevronRight size={16} color={colors.mutedForeground} />
               </View>
-              <Text style={[styles.subjectName, { color: colors.foreground }]}>{s.name}</Text>
+              <Text style={[styles.subjectName, { color: colors.foreground }]} numberOfLines={2}>{s.name}</Text>
               {s.description && (
                 <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 18 }} numberOfLines={3}>
                   {s.description}
                 </Text>
               )}
               <View style={[styles.subjectFooter, { borderTopColor: colors.border }]}>
-                <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: '700' }} numberOfLines={1}>
+                <Text style={{ flex: 1, minWidth: 0, color: colors.foreground, fontSize: 11, fontWeight: '700' }} numberOfLines={1}>
                   Faculty: {s.teacherName || 'Faculty'}
                 </Text>
                 <View style={styles.footerRight}>
@@ -160,6 +160,6 @@ const styles = StyleSheet.create({
   filterChip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
   subjectTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   subjectName: { fontSize: 15, fontWeight: '800' },
-  subjectFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, paddingTop: 10 },
-  footerRight: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  subjectFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, borderTopWidth: 1, paddingTop: 10 },
+  footerRight: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 5 },
 });

@@ -436,7 +436,7 @@ export default function AIStudyAssistantScreen({
         )}
 
         <View style={styles.promptRow}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Field
               label="Prompt"
               value={text}
@@ -539,8 +539,8 @@ export default function AIStudyAssistantScreen({
             ) : (
               <>
                 <View style={styles.outputActions}>
-                  <OutlineButton label="Discard" onPress={handleDiscardOutput} style={{ flex: 1 }} />
-                  <PrimaryButton label={saveDestinationLabel} onPress={handleSaveOutput} loading={savingOutput} disabled={savingOutput} style={{ flex: 1 }} />
+                  <OutlineButton label="Discard" onPress={handleDiscardOutput} style={{ flexBasis: '45%', flexGrow: 1 }} />
+                  <PrimaryButton label={saveDestinationLabel} onPress={handleSaveOutput} loading={savingOutput} disabled={savingOutput} style={{ flexBasis: '45%', flexGrow: 1 }} />
                 </View>
                 {saveError && (
                   <Text style={{ color: colors.danger, fontSize: 11, fontWeight: '600' }}>{saveError}</Text>
@@ -571,7 +571,7 @@ function QuizOutput({ quiz, colors }: { quiz: Quiz; colors: any }) {
             const isCorrect = q.correctAnswer === oi;
             return (
               <View key={oi} style={[styles.optionRow, isCorrect ? { borderColor: colors.success, backgroundColor: colors.successSoft } : { borderColor: colors.border }]}>
-                <Text style={{ color: isCorrect ? colors.success : colors.foreground, fontSize: 12 }}>
+                <Text style={{ flex: 1, minWidth: 0, color: isCorrect ? colors.success : colors.foreground, fontSize: 12 }}>
                   {String.fromCharCode(65 + oi)}. {opt}
                 </Text>
                 {isCorrect && <CheckCircle2 size={14} color={colors.success} />}
@@ -690,13 +690,13 @@ const styles = StyleSheet.create({
   outputTitle: { fontSize: 15, fontWeight: '800' },
   outputCard: { borderRadius: 12, borderWidth: 1, padding: 12, gap: 6 },
   qBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  optionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, borderWidth: 1, padding: 10 },
+  optionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderRadius: 10, borderWidth: 1, padding: 10 },
   answerBox: { borderRadius: 10, padding: 10 },
   bulletRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 4 },
   bulletDot: { width: 7, height: 7, borderRadius: 4, marginTop: 5 },
   savedNote: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, padding: 12 },
   titleWarn: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderRadius: 12, borderWidth: 1, padding: 12 },
-  outputActions: { flexDirection: 'row', gap: 10 },
+  outputActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   topicCard: { borderRadius: 12, borderWidth: 1, padding: 12, gap: 6 },
   conceptWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
 });

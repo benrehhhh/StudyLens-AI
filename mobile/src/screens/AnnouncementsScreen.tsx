@@ -124,7 +124,7 @@ export default function AnnouncementsScreen({ onNavigate }: { onNavigate: (tab: 
         <View style={[styles.bannerIcon, { backgroundColor: colors.primary }]}>
           <Megaphone size={18} color="#fff" />
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[styles.bannerTitle, { color: colors.foreground }]}>Announcements</Text>
           <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>{unreadCount} unread</Text>
         </View>
@@ -161,9 +161,9 @@ export default function AnnouncementsScreen({ onNavigate }: { onNavigate: (tab: 
                 <View style={[styles.itemIcon, { backgroundColor: item.priority === 'high' ? 'rgba(239,68,68,0.12)' : 'rgba(37,99,235,0.12)' }]}>
                   <Megaphone size={16} color={item.priority === 'high' ? colors.danger : '#2563eb'} />
                 </View>
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <View style={styles.annTop}>
-                    <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
+                    <Text style={{ flex: 1, minWidth: 0, color: colors.foreground, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
                       {item.title}
                     </Text>
                     <Badge text={item.priority} color={item.priority === 'high' ? colors.danger : colors.warning} bg={colors.card} />
@@ -173,7 +173,7 @@ export default function AnnouncementsScreen({ onNavigate }: { onNavigate: (tab: 
                   </Text>
                   <View style={styles.annMeta}>
                     <Badge text={item.targetAudience} color={colors.primary} bg={colors.indigoSoft} />
-                    <Text style={{ color: colors.mutedForeground, fontSize: 10 }} numberOfLines={1}>
+                    <Text style={{ flex: 1, minWidth: 0, color: colors.mutedForeground, fontSize: 10 }} numberOfLines={1}>
                       {item.authorName} · {formatRelative(item.createdAt)}
                     </Text>
                   </View>
@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
   banner: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, padding: 16 },
   bannerIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   bannerTitle: { fontSize: 16, fontWeight: '800' },
-  composeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
+  composeBtn: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
   itemCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderRadius: 14, borderWidth: 1, padding: 14 },
   itemIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   unreadDot: { width: 10, height: 10, borderRadius: 5, marginTop: 4 },

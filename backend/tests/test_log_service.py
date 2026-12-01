@@ -57,3 +57,37 @@ def test_log_action_rolls_back_with_caller(app_instance):
         log_action("usr-admin-logtest", "Log Test", "admin", "TEST_ACTION", "details")
         db.session.rollback()
     assert _log_count(app_instance, "TEST_ACTION") == 0
+
+
+def test_log_action_records_mobile_client_device(app_instance):
+    _seed_admin(app_instance)
+    with app_instance.test_request_context(
+        "/", headers={"X-Client-Type": "mobile", "X-Client-Platform": "android"}
+    ):
+        log_action("usr-admin-logtest", "Log Test", "admin", "MOBILE_ACTION", "details")
+        db.session.commit()
+    with app_instance.app_context():
+        row = db.session.query(ActivityLogModel).filter_by(activity="MOBILE_ACTION").first()
+        assert row is not None
+        assert row.device == "Mobile App (Android)"
+        assert row.browser == "StudyLens Mobile App"
+
+
+def test_log_action_records_web_client_device(app_instance):
+    _seed_admin(app_instance)
+    with app_instance.test_request_context(
+        "/",
+        headers={
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            )
+        },
+    ):
+        log_action("usr-admin-logtest", "Log Test", "admin", "WEB_ACTION", "details")
+        db.session.commit()
+    with app_instance.app_context():
+        row = db.session.query(ActivityLogModel).filter_by(activity="WEB_ACTION").first()
+        assert row is not None
+        assert row.device == "Windows"
+        assert row.browser == "Chrome"
