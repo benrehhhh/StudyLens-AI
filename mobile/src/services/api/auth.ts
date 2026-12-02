@@ -42,9 +42,15 @@ export interface EmailVerificationPending {
 }
 
 export type LoginResult =
-  | { token: string; user: User }
+  | { token: string; refreshToken?: string; user: User }
   | { twoFactorRequired: true; userId: string; email: string; expiresInMinutes: number }
   | EmailVerificationPending;
+
+export interface RefreshSessionResult {
+  token: string;
+  refreshToken: string;
+  user: User;
+}
 
 export async function apiLogin(email: string, role?: string, user?: Partial<User>, password?: string): Promise<LoginResult> {
   const res = await fetch(`${getApiBaseUrl()}/auth/login`, {
@@ -63,7 +69,7 @@ export async function apiLogin(email: string, role?: string, user?: Partial<User
   return data;
 }
 
-export async function apiVerifyTwoFactor(userId: string, code: string): Promise<{ token: string; user: User }> {
+export async function apiVerifyTwoFactor(userId: string, code: string): Promise<{ token: string; refreshToken?: string; user: User }> {
   const res = await fetch(`${getApiBaseUrl()}/auth/verify-2fa`, {
     method: 'POST',
     headers: buildHeaders(),
@@ -78,13 +84,34 @@ export async function apiVerifyTwoFactor(userId: string, code: string): Promise<
   return data;
 }
 
+export async function apiRefreshSession(refreshToken: string): Promise<RefreshSessionResult> {
+  const res = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
+    method: 'POST',
+    headers: buildHeaders(),
+    body: JSON.stringify({ refreshToken }),
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    const error = new Error(errBody.error || 'Could not refresh the session.') as Error & {
+      code?: string;
+      status?: number;
+    };
+    if (errBody.code) error.code = errBody.code;
+    error.status = res.status;
+    throw error;
+  }
+  const data = (await res.json()) as RefreshSessionResult;
+  setAuthToken(data.token);
+  return data;
+}
+
 export async function apiRegister(
   name: string,
   email: string,
   role: UserRole,
   department?: string,
   password?: string
-): Promise<{ token: string; user: User } | EmailVerificationPending> {
+): Promise<{ token: string; refreshToken?: string; user: User } | EmailVerificationPending> {
   const res = await fetch(`${getApiBaseUrl()}/auth/register`, {
     method: 'POST',
     headers: buildHeaders(),
@@ -100,7 +127,7 @@ export async function apiRegister(
   return data;
 }
 
-export async function apiVerifyEmail(userId: string, code: string): Promise<{ token: string; user: User } | EmailVerificationPending> {
+export async function apiVerifyEmail(userId: string, code: string): Promise<{ token: string; refreshToken?: string; user: User } | EmailVerificationPending> {
   const res = await fetch(`${getApiBaseUrl()}/auth/verify-email`, {
     method: 'POST',
     headers: buildHeaders(),
@@ -148,7 +175,7 @@ export async function apiResendEmailCode(userId: string): Promise<EmailVerificat
   };
 }
 
-export async function apiChangePassword(currentPassword: string, newPassword: string): Promise<{ token?: string; user?: User }> {
+export async function apiChangePassword(currentPassword: string, newPassword: string): Promise<{ token?: string; refreshToken?: string; user?: User }> {
   const res = await fetch(`${getApiBaseUrl()}/auth/change-password`, {
     method: 'POST',
     headers: buildHeaders(),
@@ -159,7 +186,7 @@ export async function apiChangePassword(currentPassword: string, newPassword: st
     throw new Error(errBody.error || 'Could not update the password.');
   }
   const body = await res.json().catch(() => ({}));
-  return { token: body.token, user: body.user };
+  return { token: body.token, refreshToken: body.refreshToken, user: body.user };
 }
 
 export async function apiRequestResetOtp(email: string): Promise<{ devCode?: string; expiresInMinutes?: number }> {

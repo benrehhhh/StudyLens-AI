@@ -4,6 +4,52 @@ import { authFetch } from "../../../utils/authFetch";
 
 const loadPdfFonts = async (): Promise<null> => null;
 
+// jsPDF's built-in Helvetica font only supports WinAnsi (roughly Latin-1).
+// Anything outside printable ASCII is emitted as UTF-16 bytes that the font
+// cannot render, which is what produced the garbled "noodles" PDF. Normalise
+// common smart punctuation to ASCII and drop what remains unsupported.
+const PDF_SAFE_REPLACEMENTS: Record<string, string> = {
+  "\u2018": "'",
+  "\u2019": "'",
+  "\u201a": "'",
+  "\u201b": "'",
+  "\u2039": "'",
+  "\u203a": "'",
+  "\u201c": '"',
+  "\u201d": '"',
+  "\u201e": '"',
+  "\u201f": '"',
+  "\u00ab": '"',
+  "\u00bb": '"',
+  "\u2010": "-",
+  "\u2011": "-",
+  "\u2012": "-",
+  "\u2013": "-",
+  "\u2014": "-",
+  "\u2015": "-",
+  "\u2212": "-",
+  "\u2022": "-",
+  "\u2023": "-",
+  "\u2043": "-",
+  "\u2026": "...",
+  "\u00a0": " ",
+  "\u2007": " ",
+  "\u2009": " ",
+  "\u202f": " ",
+  "\u200b": "",
+  "\ufeff": "",
+  "\u00ad": "",
+  "\u000b": "\n",
+  "\u000c": "\n",
+  "\r": "\n",
+};
+
+export const toPdfSafeText = (input: string): string =>
+  Array.from(input ?? "")
+    .map((ch) => PDF_SAFE_REPLACEMENTS[ch] ?? ch)
+    .join("")
+    .replace(/[^\t\n\x20-\x7e]/g, "");
+
 type PdfSegment = { text: string; bold: boolean };
 
 const buildBoldSegments = (text: string): PdfSegment[] => {
@@ -26,9 +72,8 @@ const buildBoldSegments = (text: string): PdfSegment[] => {
       segments.push({ text: m[1], bold: true });
       if (m[2]) segments.push({ text: m[2], bold: false });
     } else if ((m = rawLine.match(/^( {2}Key Takeaway:)(.*)$/))) {
-      if (m[1]) segments.push({ text: m[1], bold: false });
-      segments.push({ text: m[2], bold: true });
-      if (m[3]) segments.push({ text: m[3], bold: false });
+      segments.push({ text: m[1], bold: true });
+      if (m[2]) segments.push({ text: m[2], bold: false });
     } else {
       segments.push({ text: rawLine, bold: false });
     }
@@ -59,10 +104,12 @@ export async function downloadMaterialPdf(mat: LearningMaterial): Promise<void> 
   doc.setLineHeightFactor(1.5);
   const mmPerPt = 25.4 / 72;
 
+  const safeTitle = toPdfSafeText(mat.title || "Learning Material");
+
   doc.setTextColor(30, 41, 59);
   doc.setFont(baseFont, "bold");
   doc.setFontSize(14);
-  const titleLines = doc.splitTextToSize(mat.title, maxLineWidth);
+  const titleLines = doc.splitTextToSize(safeTitle, maxLineWidth);
   const titleLineHeight = doc.getFontSize() * 1.5 * mmPerPt;
   let cursorY = 16;
   for (const line of titleLines) {
@@ -77,16 +124,7 @@ export async function downloadMaterialPdf(mat: LearningMaterial): Promise<void> 
 
   doc.setFont(baseFont, "normal");
   doc.setFontSize(10);
-  const cleanText = (mat.extractedText || "No content available.")
-    .replace(/[\u00a0\u2007\u2009\u202f\u200b\ufeff]/g, " ")
-    .split("")
-    .map((ch) => {
-      const c = ch.charCodeAt(0);
-      if (c === 11 || c === 12 || c === 13) return "\n";
-      if ((c < 32 && c !== 9 && c !== 10) || (c >= 127 && c <= 159)) return "";
-      return ch;
-    })
-    .join("")
+  const cleanText = toPdfSafeText(mat.extractedText || "No content available.")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -153,7 +191,7 @@ export async function downloadMaterialPdf(mat: LearningMaterial): Promise<void> 
     cursorY += lineHeight;
   }
 
-  const filename = `${mat.title.replace(/[^a-z0-9]/gi, "_").toLowerCase()}_notes.pdf`;
+  const filename = `${safeTitle.replace(/[^a-z0-9]/gi, "_").toLowerCase()}_notes.pdf`;
   doc.save(filename);
 }
 

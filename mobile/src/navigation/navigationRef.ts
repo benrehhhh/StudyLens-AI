@@ -7,8 +7,8 @@ export const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 /**
  * Kept in sync by the AppNavigator so the standalone nav helpers can make
- * role-aware decisions (e.g. admin has no AI bottom tab, but none have a
- * Profile tab — profile is the shared pushed screen).
+ * role-aware decisions (e.g. admin has no AI screen, but all roles share the
+ * pushed Profile screen).
  */
 export const currentRoleRef: { current: 'student' | 'teacher' | 'admin' } = { current: 'student' };
 
@@ -18,15 +18,14 @@ function isReady(): boolean {
 
 /**
  * Resolve the old "page key" vocabulary used throughout the app's screens
- * (dashboard, ai-assistant, quiz, analytics, admin-*, ...) into an actual
- * react-navigation action: switch a bottom tab, or push a detail screen.
+ * (dashboard, ai-assistant, quiz, analytics, admin-*, ...) into a stack route.
  */
 /**
  * Re-clicking the drawer item for the screen you are already on re-dispatches
- * the same tab/stack navigation, which react-navigation ignores -- so the
- * screen keeps its stale data and in-progress state. Each screen is keyed on
- * its own counter (see useRefreshKey) and bumping it remounts that screen.
- * Scoped per key so refreshing Materials leaves Flashcards untouched.
+ * the same navigation, which react-navigation ignores -- so the screen keeps
+ * its stale data and in-progress state. Each screen is keyed on its own counter
+ * (see useRefreshKey) and bumping it remounts that screen. Scoped per key so
+ * refreshing Materials leaves Flashcards untouched.
  */
 const refreshKeys: Record<string, number> = {};
 const refreshListeners = new Set<() => void>();
@@ -67,51 +66,40 @@ export function navTo(key: string, params?: AISeedParams): void {
   switch (nk) {
     case 'dashboard':
     case 'home':
-      // Admin has no "Home" tab — its landing is the Admin tab.
-      if (currentRoleRef.current === 'admin') {
-        safe(() =>
-          navigationRef.navigate('Main', { screen: 'Admin', params: { initialTab: 'overview' } } as never)
-        );
-      } else {
-        safe(() => navigationRef.navigate('Main', { screen: 'Home' } as never));
-      }
+    case 'admin':
+      // Admin's landing screen keeps internal section state; remount it so
+      // choosing "Admin Dashboard" always returns to the overview.
+      if (currentRoleRef.current === 'admin') bumpRefresh('admin');
+      safe(() => navigationRef.navigate('Main'));
       return;
     case 'subjects':
-      safe(() => navigationRef.navigate('Main', { screen: 'Subjects' } as never));
+      safe(() => navigationRef.navigate('Subjects'));
       return;
     case 'ai-assistant':
     case 'ai':
-      // Admin has no AI tab; fall back to the Subjects tab.
+      // Admin has no AI screen; fall back to the subject catalog.
       if (currentRoleRef.current === 'admin') {
-        safe(() => navigationRef.navigate('Main', { screen: 'Subjects' } as never));
+        safe(() => navigationRef.navigate('Subjects'));
       } else {
-        safe(() => navigationRef.navigate('Main', { screen: 'AI', params } as never));
+        safe(() => navigationRef.navigate('AI', params));
       }
       return;
     case 'quiz':
     case 'assessments':
     case 'assessments & quizzes':
-      safe(() => navigationRef.navigate('Main', { screen: 'Quizzes' } as never));
+      safe(() => navigationRef.navigate('Quizzes'));
       return;
     case 'profile':
-      // No role has a Profile bottom tab — push the shared Profile screen.
-      safe(() => navigationRef.navigate('Profile' as never));
-      return;
-    case 'admin':
-      safe(() =>
-        navigationRef.navigate('Main', { screen: 'Admin', params: { initialTab: 'overview' } } as never)
-      );
+      safe(() => navigationRef.navigate('Profile'));
       return;
     case 'admin-users':
-      safe(() => navigationRef.navigate('Main', { screen: 'Users' } as never));
+      safe(() => navigationRef.navigate('AdminUsers'));
       return;
     case 'admin-settings':
-      safe(() => navigationRef.navigate('Main', { screen: 'Settings' } as never));
+      safe(() => navigationRef.navigate('AdminSettings'));
       return;
     case 'admin-logs':
-      safe(() =>
-        navigationRef.navigate('Main', { screen: 'Admin', params: { initialTab: 'logs' } } as never)
-      );
+      safe(() => navigationRef.navigate('AdminLogs'));
       return;
     case 'materials':
       safe(() => navigationRef.navigate('Materials' as never));
@@ -140,37 +128,31 @@ export function navTo(key: string, params?: AISeedParams): void {
 function navigateFuzzy(nk: string): void {
   if (!isReady()) return;
   const isAdmin = currentRoleRef.current === 'admin';
-  const toHome = () =>
-    navigationRef.navigate(
-      'Main',
-      isAdmin
-        ? ({ screen: 'Admin', params: { initialTab: 'overview' } } as never)
-        : ({ screen: 'Home' } as never)
-    );
+  const toHome = () => navigationRef.navigate('Main');
   try {
     if (nk.includes('admin')) {
-      navigationRef.navigate('Main', { screen: 'Admin' } as never);
+      navigationRef.navigate('Main');
     } else if (nk.includes('assess') || nk.includes('quiz')) {
-      navigationRef.navigate('Main', { screen: 'Quizzes' } as never);
+      navigationRef.navigate('Quizzes');
     } else if (nk.includes('flash')) {
-      navigationRef.navigate('Flashcards' as never);
+      navigationRef.navigate('Flashcards');
     } else if (nk.includes('material')) {
-      navigationRef.navigate('Materials' as never);
+      navigationRef.navigate('Materials');
     } else if (nk.includes('ai')) {
-      if (!isAdmin) navigationRef.navigate('Main', { screen: 'AI' } as never);
+      if (!isAdmin) navigationRef.navigate('AI');
       else toHome();
     } else if (nk.includes('analytics') || nk.includes('progress')) {
-      navigationRef.navigate('Analytics' as never);
+      navigationRef.navigate('Analytics');
     } else if (nk.includes('report')) {
-      navigationRef.navigate('Reports' as never);
+      navigationRef.navigate('Reports');
     } else if (nk.includes('notif')) {
-      navigationRef.navigate('Notifications' as never);
+      navigationRef.navigate('Notifications');
     } else if (nk.includes('announce')) {
-      navigationRef.navigate('Announcements' as never);
+      navigationRef.navigate('Announcements');
     } else if (nk.includes('subject')) {
-      navigationRef.navigate('Main', { screen: 'Subjects' } as never);
+      navigationRef.navigate('Subjects');
     } else if (nk.includes('profile')) {
-      navigationRef.navigate('Profile' as never);
+      navigationRef.navigate('Profile');
     } else {
       toHome();
     }
@@ -219,10 +201,7 @@ export function openQuizById(quizId: string): void {
 export function openWeakTopic(topic: string): void {
   if (!isReady()) return;
   try {
-    navigationRef.navigate('Main', {
-      screen: 'AI',
-      params: { initialTopic: topic },
-    } as never);
+    navigationRef.navigate('AI', { initialTopic: topic });
   } catch {
     /* ignore */
   }
@@ -231,15 +210,12 @@ export function openWeakTopic(topic: string): void {
 export function openCreateNotes(material: Material): void {
   if (!isReady()) return;
   try {
-    navigationRef.navigate('Main', {
-      screen: 'AI',
-      params: {
-        initialMaterial: {
-          title: material.title,
-          content: material.extractedText || material.description || material.title,
-        },
+    navigationRef.navigate('AI', {
+      initialMaterial: {
+        title: material.title,
+        content: material.extractedText || material.description || material.title,
       },
-    } as never);
+    });
   } catch {
     /* ignore */
   }

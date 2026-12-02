@@ -25,6 +25,7 @@ import {
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth, UserRole } from '../context/AuthContext';
 import { useAnnouncements } from '../context/AnnouncementsContext';
+import { resolveMaterialFileUrl } from '../services/api';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bumpRefresh } from '../navigation/navigationRef';
 
@@ -56,6 +57,7 @@ export default function DashboardLayout({ menuItems, activeKey, onNavigate, onQu
   const translateX = React.useRef(new Animated.Value(-DRAWER_WIDTH)).current;
 
   const role = (currentUser?.role === 'admin' ? 'admin' : currentUser?.role === 'teacher' ? 'teacher' : 'student') as UserRole;
+  const avatarUri = resolveMaterialFileUrl(currentUser?.avatar ?? undefined);
 
   // Mirror the web layout, where the topbar title is the active nav label.
   const activeItem = menuItems.find((item) => item.key === activeKey);
@@ -143,7 +145,11 @@ export default function DashboardLayout({ menuItems, activeKey, onNavigate, onQu
             )}
           </TouchableOpacity>
           <TouchableOpacity onPress={() => { if (onQuickNavigate) onQuickNavigate('profile'); else openDrawer(); }} style={[styles.avatar, { backgroundColor: colors.primary }]}>
-            <Text style={styles.avatarText}>{currentUser?.name ? currentUser.name.slice(0, 2).toUpperCase() : 'SL'}</Text>
+            {avatarUri ? (
+              <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
+            ) : (
+              <Text style={styles.avatarText}>{currentUser?.name ? currentUser.name.slice(0, 2).toUpperCase() : 'SL'}</Text>
+            )}
           </TouchableOpacity>
         </View>
       </View>
@@ -206,10 +212,14 @@ export default function DashboardLayout({ menuItems, activeKey, onNavigate, onQu
               </ScrollView>
 
               {/* User + Logout */}
-              <View style={[styles.userBox, { borderTopColor: colors.border }]}>
+              <View style={[styles.userBox, { borderTopColor: colors.border, paddingBottom: 14 + insets.bottom }]}>
                 <View style={styles.userRow}>
                   <View style={[styles.avatarSm, { backgroundColor: colors.primary }]}>
-                    <Text style={styles.avatarText}>{currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : 'J'}</Text>
+                    {avatarUri ? (
+                      <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
+                    ) : (
+                      <Text style={styles.avatarText}>{currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : 'J'}</Text>
+                    )}
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.userName, { color: colors.foreground }]} numberOfLines={1}>{currentUser?.name}</Text>
@@ -260,7 +270,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
   },
   bellDotText: { color: '#fff', fontSize: 9, fontWeight: '900' },
-  avatar: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  avatarImage: { width: '100%', height: '100%' },
   avatarText: { color: '#fff', fontSize: 11, fontWeight: '800' },
   edgeStrip: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 24, backgroundColor: 'transparent', zIndex: 5 },
   drawerOverlay: { flex: 1, flexDirection: 'row' },
@@ -303,7 +314,7 @@ const styles = StyleSheet.create({
   navBadge: { flexShrink: 0, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
   userBox: { borderTopWidth: 1, padding: 14, gap: 10 },
   userRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  avatarSm: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  avatarSm: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   userName: { fontSize: 12, fontWeight: '700' },
   logoutBtn: {
     flexDirection: 'row',

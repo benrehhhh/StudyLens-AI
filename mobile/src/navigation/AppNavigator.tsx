@@ -1,7 +1,6 @@
 import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import {
   LayoutDashboard,
   FolderKanban,
@@ -17,7 +16,6 @@ import {
   Bell,
 } from 'lucide-react-native';
 import { useAuth, UserRole } from '../context/AuthContext';
-import { useTheme } from '../theme/ThemeContext';
 import { useAnnouncements } from '../context/AnnouncementsContext';
 import DashboardLayout, { MenuItem } from '../components/DashboardLayout';
 import LoginScreen from '../screens/LoginScreen';
@@ -36,13 +34,12 @@ import NotificationsScreen from '../screens/NotificationsScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import ReportsScreen from '../screens/ReportsScreen';
 import AdminDashboardScreen from '../screens/AdminDashboardScreen';
-import type { RootStackParamList, RoleTabsParamList, AdminTabKey } from './types';
-import { navigationRef, navTo, openSubject, openQuiz, openQuizById, openWeakTopic, openCreateNotes, goBack, currentRoleRef, useRefreshKey, bumpRefresh } from './navigationRef';
+import type { RootStackParamList } from './types';
+import { navigationRef, navTo, openSubject, openQuiz, openQuizById, openWeakTopic, openCreateNotes, goBack, currentRoleRef, useRefreshKey } from './navigationRef';
 import { selectionAsync } from 'expo-haptics';
 import { Platform } from 'react-native';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
-const Tab = createBottomTabNavigator<RoleTabsParamList>();
 
 const PAGE_TITLES: Record<string, string> = {
   dashboard: 'Dashboard',
@@ -58,9 +55,9 @@ const PAGE_TITLES: Record<string, string> = {
   notifications: 'Notifications',
   profile: 'Profile',
   admin: 'Admin Dashboard',
-  'admin-users': 'Admin Dashboard',
-  'admin-logs': 'Admin Dashboard',
-  'admin-settings': 'Admin Dashboard',
+  'admin-users': 'User Management',
+  'admin-logs': 'Audit Activity Logs',
+  'admin-settings': 'System Settings',
 };
 
 function useMenuItems(role: UserRole): MenuItem[] {
@@ -130,9 +127,9 @@ function Shell({ title, activeKey, onBack, children }: ShellProps) {
   const role = useRole();
   const menuItems = useMenuItems(role);
   // Every screen is rendered inside this Shell, so keying the content on the
-  // screen's own refresh counter is the single place that gives re-tap-to-refresh
-  // behaviour to both the bottom tabs and the pushed stack screens. Scoped per
-  // activeKey, so refreshing one screen never resets another.
+  // screen's own refresh counter is the single place that gives drawer
+  // re-tap-to-refresh behaviour. Scoped per activeKey, so refreshing one screen
+  // never resets another.
   const refreshKey = useRefreshKey(activeKey);
   return (
     <DashboardLayout
@@ -148,10 +145,17 @@ function Shell({ title, activeKey, onBack, children }: ShellProps) {
   );
 }
 
-/* ------------------------------ TAB SCREENS ------------------------------ */
+/* ----------------------------- MAIN SCREENS ------------------------------ */
 
-function HomeTab() {
+function MainRoute() {
   const role = useRole();
+  if (role === 'admin') {
+    return (
+      <Shell title={PAGE_TITLES.admin} activeKey="admin">
+        <AdminDashboardScreen onNavigate={navTo} initialTab="overview" />
+      </Shell>
+    );
+  }
   if (role === 'teacher') {
     return (
       <Shell title={PAGE_TITLES.dashboard} activeKey="dashboard">
@@ -166,21 +170,21 @@ function HomeTab() {
   );
 }
 
-function SubjectsTab() {
+function SubjectsRoute() {
   return (
-    <Shell title={PAGE_TITLES.subjects} activeKey="subjects">
+    <Shell title={PAGE_TITLES.subjects} activeKey="subjects" onBack={() => { goBack(); }}>
       <SubjectsScreen onNavigate={navTo} onOpenSubject={openSubject} />
     </Shell>
   );
 }
 
-function AITab({ route, navigation }: any) {
+function AIRoute({ route, navigation }: any) {
   const { initialTopic, initialMaterial, initialMode } = route.params ?? {};
   const consume = React.useCallback(() => {
     navigation.setParams({ initialTopic: null, initialMaterial: null, initialMode: null });
   }, [navigation]);
   return (
-    <Shell title={PAGE_TITLES['ai-assistant']} activeKey="ai-assistant">
+    <Shell title={PAGE_TITLES['ai-assistant']} activeKey="ai-assistant" onBack={() => { goBack(); }}>
       <AIStudyAssistantScreen
         onNavigate={navTo}
         initialTopic={initialTopic ?? null}
@@ -192,112 +196,35 @@ function AITab({ route, navigation }: any) {
   );
 }
 
-function QuizzesTab() {
+function QuizzesRoute() {
   return (
-    <Shell title={PAGE_TITLES.quiz} activeKey="quiz">
+    <Shell title={PAGE_TITLES.quiz} activeKey="quiz" onBack={() => { goBack(); }}>
       <AssessmentsScreen onNavigate={navTo} />
     </Shell>
   );
 }
 
-function AdminTab({ route }: any) {
-  const initialTab: AdminTabKey = route.params?.initialTab ?? 'overview';
+function AdminUsersRoute() {
   return (
-    <Shell title={PAGE_TITLES.admin} activeKey="admin">
-      {/* Keyed so navigating to a different admin section (e.g. audit logs)
-          remounts the screen and applies the requested initial tab. */}
-      <AdminDashboardScreen key={initialTab} onNavigate={navTo} initialTab={initialTab} />
-    </Shell>
-  );
-}
-
-function AdminUsersTab() {
-  return (
-    <Shell title={PAGE_TITLES['admin-users']} activeKey="admin-users">
+    <Shell title={PAGE_TITLES['admin-users']} activeKey="admin-users" onBack={() => { goBack(); }}>
       <AdminDashboardScreen onNavigate={navTo} initialTab="users" />
     </Shell>
   );
 }
 
-function AdminSettingsTab() {
+function AdminLogsRoute() {
   return (
-    <Shell title={PAGE_TITLES['admin-settings']} activeKey="admin-settings">
-      <AdminDashboardScreen onNavigate={navTo} initialTab="settings" />
+    <Shell title={PAGE_TITLES['admin-logs']} activeKey="admin-logs" onBack={() => { goBack(); }}>
+      <AdminDashboardScreen onNavigate={navTo} initialTab="logs" />
     </Shell>
   );
 }
 
-/* ------------------------------ TAB NAVIGATOR ---------------------------- */
-
-/**
- * Tab route name -> the activeKey its Shell registers under. The two vocabularies
- * differ (route "Quizzes" renders a Shell keyed "quiz"), so a bottom-tab re-tap has
- * to translate before bumping, or it would refresh the wrong counter.
- */
-const TAB_ACTIVE_KEYS: Record<string, string> = {
-  Home: 'dashboard',
-  Admin: 'admin',
-  Users: 'admin-users',
-  Settings: 'admin-settings',
-  Subjects: 'subjects',
-  Quizzes: 'quiz',
-  AI: 'ai-assistant',
-};
-
-function tabScreens(role: UserRole) {
-  if (role === 'admin') {
-    return (
-      <>
-        <Tab.Screen name="Admin" component={AdminTab} options={{ title: 'Home' }} />
-        <Tab.Screen name="Users" component={AdminUsersTab} options={{ title: 'Users' }} />
-        <Tab.Screen name="Subjects" component={SubjectsTab} options={{ title: 'Subjects' }} />
-        <Tab.Screen name="Settings" component={AdminSettingsTab} options={{ title: 'Settings' }} />
-      </>
-    );
-  }
+function AdminSettingsRoute() {
   return (
-    <>
-      <Tab.Screen name="Home" component={HomeTab} options={{ title: 'Home' }} />
-      <Tab.Screen name="Subjects" component={SubjectsTab} options={{ title: 'Subjects' }} />
-      <Tab.Screen name="Quizzes" component={QuizzesTab} options={{ title: 'Quizzes' }} />
-      <Tab.Screen name="AI" component={AITab} options={{ title: 'AI Assistant' }} />
-    </>
-  );
-}
-
-function RoleTabs() {
-  const role = useRole();
-  const { colors, isDark } = useTheme();
-  return (
-    <Tab.Navigator
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.mutedForeground,
-        tabBarStyle: {
-          backgroundColor: isDark ? colors.card : colors.topbarBg,
-          borderTopColor: colors.border,
-        },
-        tabBarIconStyle: { display: 'none' },
-        tabBarLabelPosition: 'beside-icon',
-        tabBarLabelStyle: { fontSize: 12, fontWeight: '700', marginStart: 0, marginEnd: 0 },
-      }}
-      screenListeners={({ route, navigation }) => ({
-        tabPress: (e) => {
-          lightTap();
-          // Re-tapping the already-focused tab does not re-render the screen, so
-          // it would keep stale data and in-progress state. navigation.isFocused()
-          // is true only for a re-tap, which makes it the signal to refresh.
-          if (navigation.isFocused()) {
-            e.preventDefault();
-            const activeKey = TAB_ACTIVE_KEYS[route.name];
-            if (activeKey) bumpRefresh(activeKey);
-          }
-        },
-      })}
-    >
-      {tabScreens(role)}
-    </Tab.Navigator>
+    <Shell title={PAGE_TITLES['admin-settings']} activeKey="admin-settings" onBack={() => { goBack(); }}>
+      <AdminDashboardScreen onNavigate={navTo} initialTab="settings" />
+    </Shell>
   );
 }
 
@@ -305,7 +232,7 @@ function RoleTabs() {
 
 function SubjectDetailRoute({ route, navigation }: any) {
   const { subject, initialTab } = route.params ?? {};
-  if (!subject) return <SubjectsTab />;
+  if (!subject) return <SubjectsRoute />;
   return (
     <Shell title={subject.name} activeKey="subjectDetail">
       <SubjectDetailScreen
@@ -406,7 +333,10 @@ function RootNavigator() {
         <Stack.Screen name="Login" component={LoginScreen} />
       ) : (
         <Stack.Group key={`${currentUser.id}:${role}`}>
-          <Stack.Screen name="Main" component={RoleTabs} />
+          <Stack.Screen name="Main" component={MainRoute} />
+          <Stack.Screen name="Subjects" component={SubjectsRoute} />
+          <Stack.Screen name="AI" component={AIRoute} />
+          <Stack.Screen name="Quizzes" component={QuizzesRoute} />
           <Stack.Screen name="SubjectDetail" component={SubjectDetailRoute} />
           <Stack.Screen name="Quiz" component={QuizRoute} />
           <Stack.Screen name="Materials" component={MaterialsRoute} />
@@ -416,6 +346,9 @@ function RootNavigator() {
           <Stack.Screen name="Announcements" component={AnnouncementsRoute} />
           <Stack.Screen name="Notifications" component={NotificationsRoute} />
           <Stack.Screen name="Profile" component={ProfileRoute} />
+          <Stack.Screen name="AdminUsers" component={AdminUsersRoute} />
+          <Stack.Screen name="AdminLogs" component={AdminLogsRoute} />
+          <Stack.Screen name="AdminSettings" component={AdminSettingsRoute} />
         </Stack.Group>
       )}
     </Stack.Navigator>

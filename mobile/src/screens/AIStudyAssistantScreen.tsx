@@ -40,6 +40,11 @@ const ACCEPTED_TYPES = [
 ];
 
 type Mode = 'quiz' | 'flashcards' | 'summary' | 'reviewer';
+type QuizCounts = { multiple_choice: string; identification: string; true_false: string };
+
+const MAX_AI_QUESTIONS = 50;
+const MAX_AI_FLASHCARDS = 50;
+const EMPTY_QUIZ_COUNTS: QuizCounts = { multiple_choice: '', identification: '', true_false: '' };
 
 const formatWait = (seconds?: number): string => {
   if (!seconds || seconds <= 0) return '';
@@ -69,7 +74,7 @@ const offlineBannerMessage = (reason?: string): string => {
 const friendlyAiError = (message: string, code?: string, resetAtSeconds?: number): string => {
   const lower = (message || '').toLowerCase();
   if (code === 'COUNT_EXCEEDS_MAX') {
-    return 'You can generate up to 100 questions only. Please reduce the number and try again.';
+    return `You can generate up to ${MAX_AI_QUESTIONS} questions only. Please reduce the number and try again.`;
   }
   if (code === 'RATE_LIMITED' || lower.includes('too many ai requests')) {
     const wait = formatWait(resetAtSeconds);
@@ -109,6 +114,7 @@ export default function AIStudyAssistantScreen({
   const [mode, setMode] = useState<Mode>(initialMode ?? 'quiz');
   const [text, setText] = useState('');
   const [cardCount, setCardCount] = useState('');
+  const [quizCounts, setQuizCounts] = useState<QuizCounts>(EMPTY_QUIZ_COUNTS);
   const [quizRevealAnswers, setQuizRevealAnswers] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -222,6 +228,23 @@ export default function AIStudyAssistantScreen({
 
   const handleGenerate = async () => {
     if (!canGenerate || !currentUser) return;
+    const parseQuizCount = (v: string): number => {
+      const n = parseInt(v, 10);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    };
+    const parsedQuizCounts: Record<string, number> = {
+      multiple_choice: parseQuizCount(quizCounts.multiple_choice),
+      identification: parseQuizCount(quizCounts.identification),
+      true_false: parseQuizCount(quizCounts.true_false),
+    };
+    const quizTotal = Object.values(parsedQuizCounts).reduce((sum, n) => sum + n, 0);
+    if (mode === 'quiz' && quizTotal > MAX_AI_QUESTIONS) {
+      setError(`You can generate up to ${MAX_AI_QUESTIONS} questions total. Please reduce the counts and try again.`);
+      return;
+    }
+    const explicitQuizCounts = Object.fromEntries(
+      Object.entries(parsedQuizCounts).filter(([, count]) => count > 0)
+    );
     setIsGenerating(true);
     setError(null);
     setOutput(null);
@@ -240,11 +263,16 @@ export default function AIStudyAssistantScreen({
       const parseCount = (v: string): number => {
         const n = parseInt(v, 10);
         if (isNaN(n)) return 5;
-        return Math.min(100, Math.max(1, n));
+        return Math.min(MAX_AI_FLASHCARDS, Math.max(1, n));
       };
       let draft: Record<string, unknown>;
       if (mode === 'quiz') {
-        draft = await aiGenerateDraft('quiz', { ...base, difficulty: 'medium', revealAnswers: quizRevealAnswers }, controller.signal);
+        draft = await aiGenerateDraft('quiz', {
+          ...base,
+          difficulty: 'medium',
+          revealAnswers: quizRevealAnswers,
+          ...(Object.keys(explicitQuizCounts).length > 0 ? { quizCounts: explicitQuizCounts } : {}),
+        }, controller.signal);
         setTitleExists(draft.titleExists === true);
         setOutput({ type: 'quiz', data: shuffleQuizAnswers(draft as unknown as Quiz) });
       } else if (mode === 'flashcards') {
@@ -398,6 +426,41 @@ export default function AIStudyAssistantScreen({
 
         {mode === 'quiz' && (
           <>
+            <View style={{ gap: 6 }}>
+              <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }}>Question Counts (optional)</Text>
+              <View style={styles.quizCountRow}>
+                <View style={styles.quizCountField}>
+                  <Field
+                    label="Multiple Choice (MCQ)"
+                    value={quizCounts.multiple_choice}
+                    onChangeText={(v) => setQuizCounts((prev) => ({ ...prev, multiple_choice: v }))}
+                    placeholder="e.g. 10"
+                    keyboardType="numeric"
+                  />
+                </View>
+                <View style={styles.quizCountField}>
+                  <Field
+                    label="Identification (ID)"
+                    value={quizCounts.identification}
+                    onChangeText={(v) => setQuizCounts((prev) => ({ ...prev, identification: v }))}
+                    placeholder="e.g. 5"
+                    keyboardType="numeric"
+                  />
+                </View>
+                <View style={styles.quizCountField}>
+                  <Field
+                    label="True / False (T/F)"
+                    value={quizCounts.true_false}
+                    onChangeText={(v) => setQuizCounts((prev) => ({ ...prev, true_false: v }))}
+                    placeholder="e.g. 5"
+                    keyboardType="numeric"
+                  />
+                </View>
+              </View>
+              <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>
+                Leave these blank to use your prompt, or default to 5 multiple-choice questions. Max {MAX_AI_QUESTIONS} total.
+              </Text>
+            </View>
             {currentUser?.role === 'teacher' && (
               <View style={{ gap: 6 }}>
                 <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }}>Show correct answers to students</Text>
@@ -459,7 +522,7 @@ export default function AIStudyAssistantScreen({
 
         {mode === 'quiz' && (
           <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: -8 }}>
-            Tip: include how many questions you want and any formats (e.g. "5 identification, 10 multiple choice, 5 true or false").
+            Tip: you can also describe formats in the prompt (e.g. "5 identification, 10 multiple choice, 5 true or false").
           </Text>
         )}
 
@@ -678,6 +741,8 @@ const styles = StyleSheet.create({
   modeBtn: { flexGrow: 1, flexBasis: '46%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 12, borderWidth: 1, paddingVertical: 13 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  quizCountRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  quizCountField: { flexGrow: 1, flexBasis: 88, minWidth: 88 },
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99, borderWidth: 1 },
   attachChip: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, borderWidth: 1, padding: 10 },
   promptRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },

@@ -48,7 +48,14 @@ export interface GeneratedReport {
 
 export const FALLBACK_REPORTS: GeneratedReport[] = [];
 
-export const fetchReports = (): Promise<GeneratedReport[]> => getJSON('/reports', FALLBACK_REPORTS);
+export const fetchReports = async (): Promise<GeneratedReport[]> => {
+  const data = await getJSON<unknown>('/reports', FALLBACK_REPORTS);
+  if (Array.isArray(data)) return data as GeneratedReport[];
+  if (data && typeof data === 'object' && Array.isArray((data as { reports?: unknown }).reports)) {
+    return (data as { reports: GeneratedReport[] }).reports;
+  }
+  return FALLBACK_REPORTS;
+};
 
 export const generateReport = (input: {
   reportType: ReportType;

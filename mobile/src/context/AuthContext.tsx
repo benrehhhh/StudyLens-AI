@@ -1,6 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { apiLogin, apiRegister, apiChangePassword, apiVerifyTwoFactor, apiResendTwoFactor, apiVerifyEmail, apiResendEmailCode, setAuthToken, setOnUnauthorized, invalidateApiCache, updateUser, User, EmailVerificationPending } from '../services/api';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
+import { apiLogin, apiRegister, apiChangePassword, apiVerifyTwoFactor, apiResendTwoFactor, apiVerifyEmail, apiResendEmailCode, apiRefreshSession, setAuthToken, setOnUnauthorized, invalidateApiCache, updateUser, User, EmailVerificationPending } from '../services/api';
 import { STORAGE_KEYS, getJSON, setJSON, removeItem } from '../utils/storage';
+import { jwtExpirySeconds } from '../utils/jwt';
 
 export type UserRole = 'student' | 'teacher' | 'admin';
 
@@ -26,6 +28,17 @@ export class EmailVerificationRequiredError extends Error {
     this.name = 'EmailVerificationRequiredError';
   }
 }
+
+interface StoredSession {
+  token: string;
+  refreshToken?: string;
+  user: AuthUser;
+}
+
+type RefreshOutcome = 'refreshed' | 'invalid' | 'unavailable';
+
+const REFRESH_THRESHOLD_MS = 2 * 60 * 1000;
+const SESSION_POLL_MS = 30 * 1000;
 
 interface AuthContextType {
   currentUser: AuthUser | null;
@@ -61,12 +74,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [hydrated, setHydrated] = useState(false);
   const [pendingTwoFactor, setPendingTwoFactor] = useState<TwoFactorPending | null>(null);
   const [pendingEmailVerification, setPendingEmailVerification] = useState<EmailVerificationPending | null>(null);
+  const refreshTokenRef = useRef<string | null>(null);
+  const refreshInFlightRef = useRef<Promise<RefreshOutcome> | null>(null);
+  const sessionVersionRef = useRef(0);
 
-  const persistSession = useCallback((user: AuthUser, userToken: string) => {
+  const persistSession = useCallback((user: AuthUser, userToken: string, refreshToken?: string) => {
+    if (refreshToken) refreshTokenRef.current = refreshToken;
     setCurrentUser(user);
     setToken(userToken);
     setAuthToken(userToken);
-    setJSON(STORAGE_KEYS.session, { token: userToken, user });
+    const session: StoredSession = {
+      token: userToken,
+      user,
+      ...(refreshTokenRef.current ? { refreshToken: refreshTokenRef.current } : {}),
+    };
+    return setJSON(STORAGE_KEYS.session, session);
   }, []);
 
   // Persists the pending email-verification step (userId + email only, never
@@ -88,8 +110,51 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     []
   );
 
+  const logout = useCallback(() => {
+    sessionVersionRef.current += 1;
+    refreshTokenRef.current = null;
+    setCurrentUser(null);
+    setToken(null);
+    setAuthToken(null);
+    persistPendingVerification(null);
+    setPendingTwoFactor(null);
+    invalidateApiCache();
+    removeItem(STORAGE_KEYS.session);
+  }, [persistPendingVerification]);
+
+  const refreshSession = useCallback(async (): Promise<RefreshOutcome> => {
+    if (refreshInFlightRef.current) return refreshInFlightRef.current;
+    const refreshToken = refreshTokenRef.current;
+    if (!refreshToken) return 'unavailable';
+    const version = sessionVersionRef.current;
+    const run = (async (): Promise<RefreshOutcome> => {
+      try {
+        const data = await apiRefreshSession(refreshToken);
+        if (version !== sessionVersionRef.current) return 'unavailable';
+        const user = { ...data.user, role: normalizeRole(data.user.role) };
+        await persistSession(user, data.token, data.refreshToken);
+        return 'refreshed';
+      } catch (err) {
+        const error = err as Error & { code?: string; status?: number };
+        if (
+          error?.status === 401 ||
+          error?.code === 'REFRESH_REQUIRED' ||
+          error?.code === 'REFRESH_INVALID'
+        ) {
+          logout();
+          return 'invalid';
+        }
+        return 'unavailable';
+      } finally {
+        refreshInFlightRef.current = null;
+      }
+    })();
+    refreshInFlightRef.current = run;
+    return run;
+  }, [logout, persistSession]);
+
   useEffect(() => {
-    getJSON<{ token: string; user: AuthUser }>(STORAGE_KEYS.session).then(async (session) => {
+    getJSON<StoredSession>(STORAGE_KEYS.session).then(async (session) => {
       if (session?.token && session?.user) {
         // Guard against corrupted avatar placeholders ("None"/"null"/"undefined").
         const rawAvatar = session.user.avatar as unknown;
@@ -101,9 +166,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           role: normalizeRole(session.user.role),
           ...(badAvatar ? { avatar: undefined } : {}),
         };
+        refreshTokenRef.current = session.refreshToken ?? null;
         setToken(session.token);
         setAuthToken(session.token);
         setCurrentUser(user);
+        if (Platform.OS !== 'web' && session.refreshToken) {
+          const exp = jwtExpirySeconds(session.token);
+          if (exp != null && exp * 1000 - Date.now() <= REFRESH_THRESHOLD_MS) {
+            await refreshSession();
+          }
+        }
       }
       const pending = await getJSON<{ userId: string; email: string; expiresInMinutes?: number }>(STORAGE_KEYS.pendingEmailVerification).catch(() => null);
       if (pending?.userId) {
@@ -116,7 +188,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       setHydrated(true);
     });
-  }, [persistSession]);
+  }, [persistSession, refreshSession]);
 
   const login = useCallback(
     async (email: string, role?: UserRole, password?: string): Promise<AuthUser> => {
@@ -138,7 +210,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const user = { ...data.user, role: normalizeRole(data.user.role) };
       setPendingTwoFactor(null);
       persistPendingVerification(null);
-      persistSession(user, data.token);
+      persistSession(user, data.token, data.refreshToken);
       return user;
     },
     [persistSession, persistPendingVerification]
@@ -150,7 +222,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const data = await apiVerifyTwoFactor(pendingTwoFactor.userId, code);
       const user = { ...data.user, role: normalizeRole(data.user.role) };
       setPendingTwoFactor(null);
-      persistSession(user, data.token);
+      persistSession(user, data.token, data.refreshToken);
       return user;
     },
     [pendingTwoFactor, persistSession]
@@ -176,7 +248,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       const user = { ...data.user, role: normalizeRole(data.user.role) };
       persistPendingVerification(null);
-      persistSession(user, data.token);
+      persistSession(user, data.token, data.refreshToken);
       return user;
     },
     [pendingEmailVerification, persistPendingVerification, persistSession]
@@ -205,26 +277,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       persistPendingVerification(null);
       const user = { ...data.user, role: normalizeRole(data.user.role) };
-      persistSession(user, data.token);
+      persistSession(user, data.token, data.refreshToken);
       return user;
     },
     [persistSession, persistPendingVerification]
   );
 
-  const logout = useCallback(() => {
-    setCurrentUser(null);
-    setToken(null);
-    setAuthToken(null);
-    persistPendingVerification(null);
-    setPendingTwoFactor(null);
-    invalidateApiCache();
-    removeItem(STORAGE_KEYS.session);
-  }, [persistPendingVerification]);
+  const handleSessionUnauthorized = useCallback(() => {
+    if (!refreshTokenRef.current) {
+      logout();
+      return;
+    }
+    void refreshSession().then((outcome) => {
+      if (outcome === 'invalid') logout();
+    });
+  }, [logout, refreshSession]);
 
   React.useEffect(() => {
-    setOnUnauthorized(logout);
+    setOnUnauthorized(handleSessionUnauthorized);
     return () => setOnUnauthorized(null);
-  }, [logout]);
+  }, [handleSessionUnauthorized]);
+
+  React.useEffect(() => {
+    if (Platform.OS === 'web' || !currentUser || !token) return;
+    const maybeRefresh = () => {
+      const exp = jwtExpirySeconds(token);
+      if (exp == null) return;
+      if (exp * 1000 - Date.now() <= REFRESH_THRESHOLD_MS) {
+        void refreshSession();
+      }
+    };
+    maybeRefresh();
+    const timer = setInterval(maybeRefresh, SESSION_POLL_MS);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') maybeRefresh();
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [currentUser, token, refreshSession]);
 
   const changePassword = useCallback(
     async (currentPassword: string, newPassword: string): Promise<void> => {
@@ -233,7 +325,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // The backend bumped token_version when the password changed, so the old
       // JWT is invalid; swap in the freshly issued token to stay signed in.
       if (data.token && data.user) {
-        persistSession({ ...data.user, role: normalizeRole(data.user.role) }, data.token);
+        persistSession({ ...data.user, role: normalizeRole(data.user.role) }, data.token, data.refreshToken);
       }
     },
     [currentUser, persistSession]
@@ -248,9 +340,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Persist into the session payload too: hydration reads the session key,
       // so profile-only edits (e.g. avatar removal) survive an app restart.
       try {
-        const session = await getJSON<{ token: string; user: AuthUser }>(STORAGE_KEYS.session);
+        const session = await getJSON<StoredSession>(STORAGE_KEYS.session);
         if (session?.token) {
-          await setJSON(STORAGE_KEYS.session, { token: session.token, user: updated });
+          await setJSON(STORAGE_KEYS.session, { ...session, user: updated });
         }
       } catch {
         // Non-fatal: the profileEdits copy still holds the change.

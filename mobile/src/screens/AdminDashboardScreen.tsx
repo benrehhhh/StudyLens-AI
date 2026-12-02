@@ -344,20 +344,6 @@ export default function AdminDashboardScreen({ onNavigate, initialTab }: { onNav
       <ScrollView style={styles.flex} contentContainerStyle={styles.content} refreshControl={
         <RefreshControl refreshing={loading} onRefresh={loadAll} tintColor={colors.primary} />
       }>
-        {/* Tabs */}
-        <SegmentedButtons
-          options={[
-            { key: 'overview', label: 'Dashboard' },
-            { key: 'users', label: 'Users' },
-            { key: 'subjects', label: 'Subjects' },
-            { key: 'logs', label: 'Logs' },
-            { key: 'announcements', label: 'Bulletins' },
-            { key: 'settings', label: 'Settings' },
-          ]}
-          value={tab}
-          onChange={(k) => setTab(k as TabKey)}
-        />
-
         {tab === 'overview' && (
           <View style={{ gap: 12, marginTop: 14 }}>
             <View style={styles.welcomeRow}>
