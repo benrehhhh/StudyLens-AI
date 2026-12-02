@@ -2,7 +2,7 @@
   "expo": {
     "name": "StudyLens AI",
     "slug": "studylens-mobile",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "backgroundColor": "#0f172a",
@@ -48,7 +48,6 @@
     "owner": "studylens-ai",
     "updates": {
       "url": "https://u.expo.dev/cb3e8dc4-3740-46c6-a3c9-d065875b78f0",
-      "branch": "production",
       "enabled": true,
       "checkAutomatically": "ON_LOAD"
     },

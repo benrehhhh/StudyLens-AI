@@ -45,7 +45,7 @@ export default function MobileAppBanner({ darkMode }: { darkMode?: boolean }) {
         For the best experience, use the <strong className="font-bold">StudyLens mobile app</strong> on your phone.
       </span>
       <a
-        href="https://github.com/benrehhhh/StudyLens-AI/releases/download/v1.0.0/application-296b7907-f0b8-4bd7-8b2b-64c588084245.apk"
+        href="https://github.com/benrehhhh/StudyLens-AI/releases/download/v1.0.1/studylens-ai-1.0.1.apk"
         download
         target="_blank"
         rel="noopener noreferrer"
