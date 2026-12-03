@@ -43,7 +43,7 @@ interface EditQuizModalProps {
 
 export function EditQuizModal({
   editingQuiz,
-  subjects,
+  subjects = [],
   currentUser,
   lockSubject = false,
   editTitle,
@@ -64,7 +64,7 @@ export function EditQuizModal({
   setEditRevealAnswers,
   editDeadline,
   setEditDeadline,
-  editQuestions,
+  editQuestions = [],
   setEditQuestions,
   editQuestionListRef,
   editPromptRefs,
@@ -345,21 +345,28 @@ export function EditQuizModal({
             </div>
 
             <div ref={editQuestionListRef} className="space-y-3 max-h-60 lg:max-h-[calc(100vh-20rem)] overflow-y-auto pr-1">
-              {editQuestions.map((q, idx) => (
-                <EditQuizQuestionCard
-                  key={q.id || idx}
-                  question={q}
-                  index={idx}
-                  promptRef={(el) => {
-                    editPromptRefs.current[idx] = el;
-                  }}
-                  onUpdate={(updatedQuestion) => updateQuestion(idx, updatedQuestion)}
-                  onDelete={() => {
-                    setEditQuestions(editQuestions.filter((_, i) => i !== idx));
-                    markEditDirty();
-                  }}
-                />
-              ))}
+              {(() => {
+                try {
+                  return editQuestions.map((q, idx) => (
+                    <EditQuizQuestionCard
+                      key={q.id || idx}
+                      question={q}
+                      index={idx}
+                      promptRef={(el) => {
+                        editPromptRefs.current[idx] = el;
+                      }}
+                      onUpdate={(updatedQuestion) => updateQuestion(idx, updatedQuestion)}
+                      onDelete={() => {
+                        setEditQuestions(editQuestions.filter((_, i) => i !== idx));
+                        markEditDirty();
+                      }}
+                    />
+                  ));
+                } catch (err) {
+                  console.error("Error rendering quiz questions:", err);
+                  return null;
+                }
+              })()}
             </div>
           </div>
         </div>

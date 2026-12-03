@@ -66,7 +66,6 @@ export const SubjectDetailPage: React.FC = () => {
           onUpload={() => page.setShowUploadModal(true)}
           onPreview={page.handleOpenMaterialPreview}
           onFlag={(mat) => { page.setFlagTarget(mat); page.setFlagCategory("Wrong file"); page.setFlagNote(""); }}
-          onEdit={page.openEditMaterial}
           onDownload={page.handleDownload}
           onDelete={(mat) => page.setMaterialToDelete(mat)}
           onViewHistory={(mat) => page.setViewingFlags(mat)}

@@ -1,4 +1,4 @@
-import { Download, FileText, Flag, History, Pencil, Trash2, CheckCircle2, Upload } from "lucide-react";
+import { Download, FileText, Flag, History, Trash2, CheckCircle2, Upload } from "lucide-react";
 import { Pagination, slicePage } from "../../../components/Pagination";
 import type { LearningMaterial, MaterialFlag } from "../../../types";
 import { flagsForMaterial } from "./subjectDetailUtils";
@@ -15,7 +15,6 @@ interface MaterialsTabProps {
   onUpload: () => void;
   onPreview: (mat: LearningMaterial) => void;
   onFlag: (mat: LearningMaterial) => void;
-  onEdit: (mat: LearningMaterial) => void;
   onDownload: (mat: LearningMaterial) => void;
   onDelete: (mat: LearningMaterial) => void;
   onViewHistory: (mat: LearningMaterial) => void;
@@ -51,7 +50,6 @@ export function MaterialsTab({
   onUpload,
   onPreview,
   onFlag,
-  onEdit,
   onDownload,
   onDelete,
   onViewHistory,
@@ -144,18 +142,8 @@ export function MaterialsTab({
                         </button>
                       )}
                       {canManage && (
-                        <>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onEdit(mat);
-                            }}
-                            className="p-2 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 rounded-lg transition-all cursor-pointer"
-                            title="Edit Material"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
+                            <>
+                              <button
                             onClick={(e) => {
                               e.stopPropagation();
                               onDownload(mat);

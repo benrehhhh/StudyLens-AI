@@ -48,7 +48,6 @@ export function AssignSubjectModal({
             className="w-full px-3 py-2 border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-ring bg-card text-foreground"
           >
             <option value="">No Subject Assigned</option>
-            <option value="all">All Subjects</option>
             {subjects.map((sub) => (
               <option key={sub.id} value={sub.id}>
                 {sub.code} - {sub.name}

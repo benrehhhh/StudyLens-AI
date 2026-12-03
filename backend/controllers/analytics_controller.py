@@ -282,7 +282,7 @@ def get_teacher_analytics():
 
         latest_flat = [score for scores in latest_scores_by_student.values() for score in scores]
         avg = round(sum(latest_flat) / len(latest_flat)) if latest_flat else 0
-        passed = sum(1 for att in latest_attempts if att.student_id in set(student_ids) and att.passed)
+        passed = sum(1 for score in latest_flat if score >= 70)
 
         all_student_ids.update(student_ids)
         total_latest_attempts += len(latest_flat)
@@ -370,7 +370,7 @@ def get_admin_analytics():
 
         latest_flat = [score for scores in latest_scores_by_student.values() for score in scores]
         avg = round(sum(latest_flat) / len(latest_flat)) if latest_flat else 0
-        passed = sum(1 for att in latest_attempts if att.student_id in set(student_ids) and att.passed)
+        passed = sum(1 for score in latest_flat if score >= 70)
 
         total_latest_attempts += len(latest_flat)
         total_latest_passed += passed

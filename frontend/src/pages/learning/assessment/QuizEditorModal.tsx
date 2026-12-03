@@ -24,7 +24,7 @@ interface QuizEditorModalProps {
 
 export function QuizEditorModal({
   quiz,
-  subjects,
+  subjects = [],
   currentUser,
   lockSubject = false,
   onClose,

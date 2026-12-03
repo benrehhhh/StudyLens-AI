@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useState } from "react";
 /* eslint-disable react-refresh/only-export-components */
+import { Download, Loader2, X } from "lucide-react";
 import { QuizCreateModal } from "../../components/QuizCreateModal";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ActiveQuizView } from "./assessment/ActiveQuizView";
@@ -10,6 +11,7 @@ import { DeleteQuizModal } from "./assessment/DeleteQuizModal";
 import { EditQuizModal } from "./assessment/EditQuizModal";
 import { QuizPreviewModal } from "./assessment/QuizPreviewModal";
 import { useAssessmentPage } from "./assessment/useAssessmentPage";
+import { authFetch } from "../../utils/authFetch";
 
 export { isQuizOverdue } from "./assessment/assessmentUtils";
 export type { SavedQuizProgress } from "./assessment/assessmentUtils";
@@ -112,6 +114,40 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
     visibleQuizzes,
   } = assessment;
 
+  const [downloadQuizModal, setDownloadQuizModal] = useState(false);
+  const [downloadQuizTitle, setDownloadQuizTitle] = useState("");
+  const [downloadQuizId, setDownloadQuizId] = useState("");
+  const [downloadingQuiz, setDownloadingQuiz] = useState(false);
+
+  const handleDownloadQuizPdf = async (quizId: string, quizTitle: string) => {
+    setDownloadQuizId(quizId);
+    setDownloadQuizTitle(quizTitle);
+    setDownloadQuizModal(true);
+  };
+
+  const handleConfirmDownloadQuizPdf = async () => {
+    if (!downloadQuizId) return;
+    setDownloadingQuiz(true);
+    try {
+      const res = await authFetch(`/api/quizzes/${encodeURIComponent(downloadQuizId)}/download-pdf`);
+      if (!res.ok) throw new Error(`Server returned status ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${(downloadQuizTitle || "quiz").replace(/[^a-z0-9]/gi, "_").toLowerCase()}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setDownloadQuizModal(false);
+    } catch {
+      // handled by toast in SubjectDetailPage-style; keep silent here to match pattern
+    } finally {
+      setDownloadingQuiz(false);
+    }
+  };
+
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
 
@@ -143,6 +179,26 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
           onFetchHint={handleFetchHint}
         />
       )}
+
+      {/* DOWNLOAD QUIZ PDF */}
+      <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4" style={{ display: downloadQuizModal ? "flex" : "none" }}>
+        <div className="bg-card border border-border p-6 rounded-2xl max-w-md w-full shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-bold text-foreground">Download Quiz PDF</h3>
+            <button onClick={() => setDownloadQuizModal(false)} className="p-1 text-muted-foreground hover:text-foreground rounded-lg">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <p className="text-xs text-muted-foreground">Downloading "{downloadQuizTitle}" as a formatted question sheet.</p>
+          <div className="flex items-center justify-end space-x-2 pt-3 border-t border-border">
+            <button onClick={() => setDownloadQuizModal(false)} className="px-4 py-2 bg-muted hover:bg-muted/80 text-foreground rounded-xl text-xs font-bold cursor-pointer">Cancel</button>
+            <button onClick={handleConfirmDownloadQuizPdf} disabled={downloadingQuiz} className="px-4 py-2 bg-cta-gradient hover:brightness-110 text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center space-x-1 disabled:opacity-60">
+              {downloadingQuiz ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              <span>{downloadingQuiz ? "Downloading..." : "Download PDF"}</span>
+            </button>
+          </div>
+        </div>
+      </div>
 
       {/* 2. COMPLETED ATTEMPT RESULTS VIEW */}
       {completedAttempt && (
@@ -183,6 +239,7 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
           onOpenAssignSubject={openAssignQuizSubject}
           onOpenEdit={handleOpenEditModal}
           onRequestDelete={setQuizToDelete}
+          onDownloadQuizPdf={handleDownloadQuizPdf}
         />
       )}
 

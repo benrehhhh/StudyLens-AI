@@ -52,7 +52,7 @@ def _build_report_summary(report_type, target_id="", teacher_id="", role=""):
                 attempts = [a for a in attempts if a.subject_id in subject_ids or a.quiz_id in teacher_quiz_ids]
             total = len(attempts)
             avg = round(sum(a.percentage or 0 for a in attempts) / total) if total else 0
-            passed = sum(1 for a in attempts if a.passed)
+            passed = sum(1 for a in attempts if float(a.percentage or 0) >= 70)
             weak, strong = [], []
             for att in attempts:
                 try: weak += json.loads(att.weak_topics_json) or []
@@ -94,7 +94,7 @@ def _build_report_summary(report_type, target_id="", teacher_id="", role=""):
                 attempts = [a for a in attempts if a.subject_id in subject_ids or a.quiz_id in teacher_quiz_ids]
             total = len(attempts)
             avg = round(sum(a.percentage or 0 for a in attempts) / total) if total else 0
-            passed = sum(1 for a in attempts if a.passed)
+            passed = sum(1 for a in attempts if float(a.percentage or 0) >= 70)
             aggregate_attempts.extend(attempts)
             student_rows.append({
                 "studentId": sid,
@@ -130,7 +130,7 @@ def _build_report_summary(report_type, target_id="", teacher_id="", role=""):
             q = quiz_totals.setdefault(key, {"quizId": key, "quizTitle": a.quiz_title, "subjectName": a.subject_name, "attempts": 0, "totalScore": 0.0, "passed": 0, "scores": []})
             q["attempts"] += 1
             q["totalScore"] += a.percentage or 0
-            q["passed"] += 1 if a.passed else 0
+            q["passed"] += 1 if float(a.percentage or 0) >= 70 else 0
             q["scores"].append(a.percentage or 0)
         quiz_rows = []
         for q in quiz_totals.values():
@@ -165,7 +165,7 @@ def _build_report_summary(report_type, target_id="", teacher_id="", role=""):
             quizzes = QuizModel.query.filter_by(subject_id=sub.subject_id).count()
             attempts = QuizAttemptModel.query.filter_by(subject_id=sub.subject_id).all()
             avg = round(sum(a.percentage or 0 for a in attempts) / len(attempts)) if attempts else 0
-            passed = sum(1 for a in attempts if a.passed)
+            passed = sum(1 for a in attempts if float(a.percentage or 0) >= 70)
             # AI items linked to this subject's mirrored materials
             material_rows = MaterialModel.query.filter_by(subject_id=sub.subject_id).all()
             material_ids = [m.material_id for m in material_rows]

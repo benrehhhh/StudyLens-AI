@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, Clock, Pencil, Play, RotateCw, Trash2 } from "lucide-react";
+import { ArrowRight, BookOpen, Clock, Download, Pencil, Play, RotateCw, Trash2 } from "lucide-react";
 import type { Quiz, User } from "../../../types";
 import { cleanQuizDescription, isQuizOverdue, formatQuizScore, type SavedQuizProgress } from "./assessmentUtils";
 
@@ -12,6 +12,7 @@ interface QuizCatalogCardProps {
   onOpenAssignSubject: (quiz: Quiz) => void;
   onOpenEdit: (quiz: Quiz) => void;
   onRequestDelete: (quiz: Quiz) => void;
+  onDownloadQuizPdf: (quizId: string, quizTitle: string) => void;
 }
 
 export function QuizCatalogCard({
@@ -24,6 +25,7 @@ export function QuizCatalogCard({
   onOpenAssignSubject,
   onOpenEdit,
   onRequestDelete,
+  onDownloadQuizPdf,
 }: QuizCatalogCardProps) {
   const canManage = currentUser?.role === "teacher" || (quiz.createdById === currentUser?.id && currentUser?.role !== "admin");
   const canPublish = currentUser?.role === "teacher";
@@ -137,6 +139,16 @@ export function QuizCatalogCard({
 
           {canManage && (
             <div className="flex items-center space-x-1">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDownloadQuizPdf(quiz.id, quiz.title);
+                }}
+                className="p-1.5 text-primary hover:bg-structure-strong rounded-lg cursor-pointer"
+                title="Download Quiz PDF"
+              >
+                <Download className="w-3.5 h-3.5" />
+              </button>
               <button
                 onClick={(e) => {
                   e.stopPropagation();

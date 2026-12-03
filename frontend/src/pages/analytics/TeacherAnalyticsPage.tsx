@@ -397,7 +397,7 @@ export const TeacherAnalyticsPage: React.FC = () => {
               type="button"
               onClick={() => {
                 setDetailCard(null);
-                navigate(`/subjects/${s.subjectId}`);
+                navigate(`/subjects/${s.subjectId}?tab=grades`);
               }}
               className="w-full flex items-center justify-between gap-3 p-3 mb-2 rounded-xl border border-border bg-muted/20 hover:bg-primary/5 hover:border-primary/40 text-left transition-all cursor-pointer group"
             >
@@ -467,7 +467,7 @@ export const TeacherAnalyticsPage: React.FC = () => {
               type="button"
               onClick={() => {
                 setDetailCard(null);
-                navigate(`/subjects/${s.subjectId}`);
+                navigate(`/subjects/${s.subjectId}?tab=grades`);
               }}
               className="w-full space-y-1.5 p-3 mb-2 rounded-xl border border-border bg-muted/20 hover:bg-primary/5 hover:border-primary/40 text-left transition-all cursor-pointer group"
             >

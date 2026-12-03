@@ -24,6 +24,7 @@ interface AssessmentCatalogProps {
   onOpenAssignSubject: (quiz: Quiz) => void;
   onOpenEdit: (quiz: Quiz) => void;
   onRequestDelete: (quiz: Quiz) => void;
+  onDownloadQuizPdf: (quizId: string, quizTitle: string) => void;
 }
 
 export function AssessmentCatalog({
@@ -45,6 +46,7 @@ export function AssessmentCatalog({
   onOpenAssignSubject,
   onOpenEdit,
   onRequestDelete,
+  onDownloadQuizPdf,
 }: AssessmentCatalogProps) {
   const now = useTickingClock(Object.keys(savedProgresses).length > 0 ? 1000 : 60000);
   const activeSaved = Object.values(savedProgresses).find((p) => {
@@ -175,6 +177,7 @@ export function AssessmentCatalog({
               onOpenAssignSubject={onOpenAssignSubject}
               onOpenEdit={onOpenEdit}
               onRequestDelete={onRequestDelete}
+              onDownloadQuizPdf={onDownloadQuizPdf}
             />
           ))
         )}
