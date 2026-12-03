@@ -15,7 +15,6 @@ import {
   isQuestionAnswered,
   DEFAULT_QUESTIONS_PER_PAGE,
   MIN_QUESTIONS_PER_PAGE,
-  MAX_QUESTIONS_PER_PAGE,
   type SavedQuizProgress,
   type QuizLayoutMode,
 } from "./assessmentUtils";
@@ -87,6 +86,8 @@ export function useAssessmentPage() {
   const [editAttempts, setEditAttempts] = useState<number>(3);
   const [editRevealAnswers, setEditRevealAnswers] = useState(true);
   const [editDeadline, setEditDeadline] = useState<string>("");
+  const [editLayoutMode, setEditLayoutMode] = useState<"one" | "scroll" | "paged">("paged");
+  const [editQuestionsPerPage, setEditQuestionsPerPage] = useState<number>(DEFAULT_QUESTIONS_PER_PAGE);
   const [editQuestions, setEditQuestions] = useState<QuizQuestion[]>([]);
   const editQuestionListRef = useRef<HTMLDivElement>(null);
   const editPromptRefs = useRef<(HTMLInputElement | null)[]>([]);
@@ -165,8 +166,9 @@ export function useAssessmentPage() {
       setActiveQuiz(saved.savedQuiz || quiz);
       setCurrentQIndex(saved.currentQIndex || 0);
       setUserAnswers(saved.userAnswers || {});
-      setQuizLayout(saved.layoutMode || "single");
-      setQuestionsPerPage(saved.questionsPerPage || DEFAULT_QUESTIONS_PER_PAGE);
+      // Authored quiz settings are authoritative; saved progress must not override them.
+      setQuizLayout((quiz.layoutMode === "one" || quiz.layoutMode === "scroll" || quiz.layoutMode === "paged") ? quiz.layoutMode : "paged");
+      setQuestionsPerPage(quiz.questionsPerPage || DEFAULT_QUESTIONS_PER_PAGE);
 
       let endTime = saved.targetEndTime;
       if (!endTime) {
@@ -201,8 +203,8 @@ export function useAssessmentPage() {
       setActiveQuiz({ ...quiz, questions: shuffleQuestions(quiz.questions) });
       setCurrentQIndex(0);
       setUserAnswers({});
-      setQuizLayout("single");
-      setQuestionsPerPage(DEFAULT_QUESTIONS_PER_PAGE);
+      setQuizLayout((quiz.layoutMode === "one" || quiz.layoutMode === "scroll" || quiz.layoutMode === "paged") ? quiz.layoutMode : "paged");
+      setQuestionsPerPage(quiz.questionsPerPage || DEFAULT_QUESTIONS_PER_PAGE);
       setTargetEndTime(endTime);
       setTimeLeft(durationSeconds);
     }
@@ -472,26 +474,6 @@ export function useAssessmentPage() {
     }
   };
 
-  // Layout switching. When entering paged mode we snap the anchor index to the
-  // start of the page containing the current question.
-  const handleLayoutChange = useCallback((mode: QuizLayoutMode) => {
-    setQuizLayout(mode);
-    if (mode === "paged") {
-      setCurrentQIndex((prev) => {
-        const perPage = Math.max(MIN_QUESTIONS_PER_PAGE, questionsPerPage);
-        return Math.floor(prev / perPage) * perPage;
-      });
-    }
-  }, [questionsPerPage]);
-
-  const handleQuestionsPerPageChange = useCallback((next: number) => {
-    const clamped = Math.min(
-      MAX_QUESTIONS_PER_PAGE,
-      Math.max(MIN_QUESTIONS_PER_PAGE, Math.floor(next))
-    );
-    setQuestionsPerPage(clamped);
-    setCurrentQIndex((prev) => Math.floor(prev / clamped) * clamped);
-  }, []);
 
   // Gated navigation: the student cannot advance past an unanswered question.
   const handleNextQuestion = useCallback(() => {
@@ -542,6 +524,8 @@ export function useAssessmentPage() {
     setEditAttempts(quiz.attemptsAllowed || 3);
     setEditRevealAnswers(quiz.revealAnswers !== false);
     setEditDeadline(toLocalInputValue(quiz.deadline));
+    setEditLayoutMode((quiz.layoutMode === "one" || quiz.layoutMode === "scroll" || quiz.layoutMode === "paged") ? quiz.layoutMode : "paged");
+    setEditQuestionsPerPage(quiz.questionsPerPage || DEFAULT_QUESTIONS_PER_PAGE);
     setEditQuestions((quiz.questions || []).map(normalizeQuestionForEdit));
   };
 
@@ -577,6 +561,8 @@ export function useAssessmentPage() {
           difficulty: FIXED_DIFFICULTY,
           attemptsAllowed: editLimitAttempts ? editAttempts : 0,
           revealAnswers: editRevealAnswers,
+          layoutMode: editLayoutMode,
+          questionsPerPage: editLayoutMode === "paged" ? editQuestionsPerPage : DEFAULT_QUESTIONS_PER_PAGE,
           deadline: editDeadline ? new Date(editDeadline).toISOString() : null,
           questions: editQuestions,
         }),
@@ -815,8 +801,6 @@ export function useAssessmentPage() {
     pageCount,
     currentPage,
     isLastPage,
-    handleLayoutChange,
-    handleQuestionsPerPageChange,
     handleNextQuestion,
     handlePreviousQuestion,
     handleNextPage,

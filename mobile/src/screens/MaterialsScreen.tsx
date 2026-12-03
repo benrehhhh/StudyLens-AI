@@ -7,10 +7,17 @@ import {
   TouchableOpacity,
   Platform,
 } from 'react-native';
-import * as DocumentPicker from 'expo-document-picker';
-import { downloadBlobOnWeb, saveTextFile, saveBytesFile } from '../utils/fileExport';
-import { FileText, Download, UploadCloud, CheckCircle2, X, Trash2, Flag } from 'lucide-react-native';
-import { fetchMaterials, fetchSubjects, uploadMaterial, updateMaterialSubject, convertToPdf, downloadMaterialPdf, deleteMaterial, flagMaterial, Material, Subject, MaterialFlagCategory } from '../services/api';
+import { downloadBlobOnWeb, saveBytesFile } from '../utils/fileExport';
+import { FileText, Download, UploadCloud, Trash2 } from 'lucide-react-native';
+import {
+  fetchMaterials,
+  fetchSubjects,
+  updateMaterialSubject,
+  convertToPdf,
+  deleteMaterial,
+  Material,
+  Subject,
+} from '../services/api';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -25,23 +32,38 @@ import {
   SectionHeader,
   Badge,
 } from '../components/ui';
+import { MaterialUploadModal } from '../components/MaterialUploadModal';
 import { STORAGE_KEYS, getStringSet, addToStringSet } from '../utils/storage';
 import { MaterialFileViewer, materialViewerExt } from '../components/MaterialFileViewer';
+import { fetchMaterialFileBytes } from '../services/api/quizzes';
 
-const ACCEPTED_TYPES = [
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-powerpoint',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  'text/plain',
-];
+const isAiMaterial = (m: Material | null): boolean => !!m && (m.fileType || '').toLowerCase().startsWith('ai-');
 
-export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavigate: (tab: string) => void; onCreateNotes?: (material: Material) => void }) {
+const fileExtFor = (m: Material | null | undefined): string => {
+  const ext = (m?.fileType || 'pdf').toLowerCase().replace(/^\./, '');
+  return ext || 'pdf';
+};
+
+const mimeForExt = (ext: string): string => {
+  switch (ext) {
+    case 'pdf': return 'application/pdf';
+    case 'doc': return 'application/msword';
+    case 'docx': return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    case 'ppt': return 'application/vnd.ms-powerpoint';
+    case 'pptx': return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+    case 'txt': return 'text/plain';
+    default: return 'application/octet-stream';
+  }
+};
+
+const safeFileName = (title: string, ext: string): string =>
+  `${(title || 'material').replace(/[^\w\s.-]/g, '').trim().slice(0, 60) || 'material'}.${ext}`;
+
+export default function MaterialsScreen({ onNavigate }: { onNavigate: (tab: string) => void }) {
   const { colors } = useTheme();
   const { currentUser } = useAuth();
   const { showToast } = useToast();
-  const isTeacher = currentUser?.role === 'teacher';
+  const isStaff = currentUser?.role === 'teacher' || currentUser?.role === 'admin';
 
   const [materials, setMaterials] = useState<Material[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -50,30 +72,19 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
   const [downloadedIds, setDownloadedIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
 
-  // Delete / flag actions
+  // Delete action
   const [deleteTarget, setDeleteTarget] = useState<Material | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
-  const [flagOpen, setFlagOpen] = useState(false);
-  const [flagMaterialId, setFlagMaterialId] = useState<string>('');
-  const [flagCategory, setFlagCategory] = useState<MaterialFlagCategory>('Other');
-  const [flagNote, setFlagNote] = useState('');
-  const [flagLoading, setFlagLoading] = useState(false);
 
+  // Upload modal
+  const [uploadOpen, setUploadOpen] = useState(false);
+
+  // Preview modal
   const [previewMaterial, setPreviewMaterial] = useState<Material | null>(null);
+  const [previewBusy, setPreviewBusy] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(20);
 
   useEffect(() => { setVisibleCount(20); }, [subjectFilter]);
-
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [subjectId, setSubjectId] = useState('');
-  const [pickedFile, setPickedFile] = useState<{ uri: string; name: string; type: string; size?: number } | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadMessage, setUploadMessage] = useState<string | null>(null);
-
-  const [assignSubjectId, setAssignSubjectId] = useState('');
-  const [isAssigning, setIsAssigning] = useState(false);
-  const [assignError, setAssignError] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([fetchMaterials(), fetchSubjects()]).then(([mats, subs]) => {
@@ -87,105 +98,42 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser?.id]);
 
-  const pickFile = async () => {
-    try {
-      const res = await DocumentPicker.getDocumentAsync({ type: ACCEPTED_TYPES, copyToCacheDirectory: true, multiple: false });
-      if (!res.canceled && res.assets && res.assets.length > 0) {
-        const asset = res.assets[0];
-        setPickedFile({ uri: asset.uri, name: asset.name || 'lecture.pdf', type: asset.mimeType || 'application/octet-stream' });
-      }
-    } catch {
-      setPickedFile(null);
-    }
+  const handleUploaded = (materialId: string) => {
+    setUploadOpen(false);
+    // Refresh so the newly indexed material appears at the top of the catalog.
+    fetchMaterials().then((mats) => setMaterials(mats));
+    showToast('Material uploaded and indexed.');
   };
 
-  const handleUpload = async () => {
-    if (!pickedFile || !currentUser) return;
-    setIsUploading(true);
-    setUploadMessage(null);
+  const handleDownloadMaterial = async (m: Material) => {
+    setPreviewBusy(m.id);
     try {
-      if (Platform.OS === 'web') {
-        throw new Error('File upload is not supported on web in this build.');
-      }
-      const mat = await uploadMaterial({
-        uri: pickedFile.uri,
-        name: pickedFile.name,
-        type: pickedFile.type,
-        title: title || undefined,
-        description: description || undefined,
-        subjectId,
-        uploadedBy: currentUser.name,
-        uploaderRole: currentUser.role,
-        uploaderId: currentUser.id,
-      });
-      setMaterials((prev) => [mat, ...prev]);
-      setUploadMessage('Material uploaded successfully and indexed for students!');
-      showToast('Material uploaded successfully.');
-      setTitle('');
-      setDescription('');
-      setPickedFile(null);
-    } catch (err) {
-      setUploadMessage((err as Error).message || 'Upload failed. Please try again.');
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
-  const handleDownloadTxt = async (m: Material) => {
-    const text = `================================================\n${m.title}\n================================================\n\n${m.extractedText || ''}`;
-    try {
-      if (Platform.OS === 'web') {
-        downloadBlobOnWeb(new Blob([text], { type: 'text/plain;charset=utf-8' }), `${m.title.replace(/[^\w\s]/g, '').slice(0, 40) || 'material'}.txt`);
-      } else {
-        const name = `${m.title.replace(/[^\w\s]/g, '').slice(0, 40) || 'material'}.txt`;
-        const outcome = await saveTextFile(name, text, 'text/plain', m.title);
-        if (outcome === 'saved') showToast(`Saved ${name} to the selected folder.`, 'success');
-      }
-      await addToStringSet(STORAGE_KEYS.downloadedMaterials, m.id);
-      setDownloadedIds((prev) => {
-        const next = new Set(prev);
-        next.add(m.id);
-        return next;
-      });
-    } catch {
-      showToast('Could not export the file.', 'error');
-    }
-  };
-
-  const handleDownloadPdf = async (m: Material) => {
-    const isWord = ['doc', 'docx'].includes((m.fileType || '').toLowerCase().replace(/^\./, ''));
-    const fetchBytes = async (): Promise<Uint8Array> => {
-      if (isWord) {
-        return downloadMaterialPdf(m.id);
-      }
-      return convertToPdf({
-        title: m.title,
-        metaLine: [m.subjectName, m.uploadedBy || ''].filter(Boolean).join(' · '),
-        content: m.extractedText || m.description || m.title,
-        items: [],
-      });
-    };
-
-    if (Platform.OS === 'web') {
-      try {
-        const bytes = await fetchBytes();
-        downloadBlobOnWeb(new Blob([bytes as unknown as BlobPart], { type: 'application/pdf' }), `${m.title.replace(/[^\w\s]/g, '').slice(0, 40) || 'material'}.pdf`);
-        await addToStringSet(STORAGE_KEYS.downloadedMaterials, m.id);
-        setDownloadedIds((prev) => {
-          const next = new Set(prev);
-          next.add(m.id);
-          return next;
+      const isAi = isAiMaterial(m) || !m.fileUrl;
+      let bytes: Uint8Array;
+      let ext: string;
+      let mime: string;
+      if (isAi) {
+        bytes = await convertToPdf({
+          title: m.title,
+          metaLine: [m.subjectName, m.uploadedBy || ''].filter(Boolean).join(' · '),
+          content: m.extractedText || m.description || m.title,
+          items: [],
         });
-      } catch (e) {
-        showToast(e instanceof Error ? e.message : 'Could not export the PDF.', 'error');
+        ext = 'pdf';
+        mime = 'application/pdf';
+      } else {
+        bytes = await fetchMaterialFileBytes(m.id);
+        ext = fileExtFor(m);
+        mime = mimeForExt(ext);
       }
-      return;
-    }
-    try {
-      const bytes = await fetchBytes();
-      const name = `${m.title.replace(/[^\w\s]/g, '').slice(0, 40) || 'material'}.pdf`;
-      const outcome = await saveBytesFile(name, bytes, 'application/pdf', m.title);
-      if (outcome === 'saved') showToast(`Saved ${name} to the selected folder.`, 'success');
+      const name = safeFileName(m.title, ext);
+      if (Platform.OS === 'web') {
+        downloadBlobOnWeb(new Blob([bytes as unknown as BlobPart], { type: mime }), name);
+      } else {
+        const outcome = await saveBytesFile(name, bytes, mime, m.title);
+        if (outcome === 'saved') showToast(`Saved ${name} to the selected folder.`, 'success');
+        else if (outcome === 'shared') showToast('Opened the share sheet for the file.', 'info');
+      }
       await addToStringSet(STORAGE_KEYS.downloadedMaterials, m.id);
       setDownloadedIds((prev) => {
         const next = new Set(prev);
@@ -193,12 +141,11 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
         return next;
       });
     } catch (e) {
-      showToast(e instanceof Error ? e.message : 'Could not export the PDF.', 'error');
+      showToast(e instanceof Error ? e.message : 'Could not download the file.', 'error');
+    } finally {
+      setPreviewBusy(null);
     }
   };
-
-  const canAssignSubject = (m: Material) =>
-    (currentUser?.role === 'admin' || m.uploaderId === currentUser?.id) && m.uploaderRole !== 'student';
 
   const canDeleteMaterial = (m: Material) =>
     currentUser?.role === 'admin' || m.uploaderId === currentUser?.id;
@@ -222,26 +169,27 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
     }
   };
 
-  const openFlag = (m: Material) => {
-    setFlagMaterialId(m.id);
-    setFlagCategory('Other');
-    setFlagNote('');
-    setFlagOpen(true);
-  };
-
-  const handleFlagSubmit = async () => {
-    if (!flagMaterialId) return;
-    setFlagLoading(true);
+  const handleAssignSubject = async () => {
+    if (!previewMaterial || !assignSubjectId) {
+      setAssignError('Please select an assigned subject.');
+      return;
+    }
+    setIsAssigning(true);
+    setAssignError(null);
     try {
-      await flagMaterial(flagMaterialId, { category: flagCategory, note: flagNote.trim() || undefined });
-      setFlagOpen(false);
-      showToast('Material flagged for review.');
+      const updated = await updateMaterialSubject(previewMaterial.id, assignSubjectId);
+      setMaterials((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+      setPreviewMaterial(null);
+      setAssignSubjectId('');
+      showToast('Material updated.');
     } catch (err) {
-      showToast((err as Error).message || 'Could not flag the material.', 'error');
+      setAssignError((err as Error).message || 'Could not assign the subject. Please try again.');
     } finally {
-      setFlagLoading(false);
+      setIsAssigning(false);
     }
   };
+
+  if (loading) return <LoadingView label="Loading materials..." />;
 
   // A subjectless resource (AI resource or personal note) is not scoped to any
   // subject, so it stays visible under every subject filter.
@@ -265,32 +213,18 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
     return Array.from(seen.entries());
   })();
 
-  const handleAssignSubject = async () => {
-    if (!previewMaterial || !assignSubjectId) {
-      setAssignError('Please select an assigned subject.');
-      return;
-    }
-    setIsAssigning(true);
-    setAssignError(null);
-    try {
-      const updated = await updateMaterialSubject(previewMaterial.id, assignSubjectId);
-      setMaterials((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
-      setPreviewMaterial(null);
-      setAssignSubjectId('');
-      showToast('Material updated.');
-    } catch (err) {
-      setAssignError((err as Error).message || 'Could not assign the subject. Please try again.');
-    } finally {
-      setIsAssigning(false);
-    }
-  };
+  // Assign-subject preview modal state (hoisted for the preview modal below)
+  const [assignSubjectId, setAssignSubjectId] = useState('');
+  const [isAssigning, setIsAssigning] = useState(false);
+  const [assignError, setAssignError] = useState<string | null>(null);
 
-  if (loading) return <LoadingView label="Loading materials..." />;
+  const canAssignSubject = (m: Material) =>
+    (currentUser?.role === 'admin' || m.uploaderId === currentUser?.id) && m.uploaderRole !== 'student';
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={styles.content}>
       {/* Role header */}
-      {isTeacher ? (
+      {isStaff ? (
         <View style={[styles.banner, { backgroundColor: colors.surfaceAlt }]}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={[styles.bannerTitle, { color: colors.foreground }]}>Upload Course Material</Text>
@@ -306,71 +240,16 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
         </View>
       )}
 
+      {/* Top AI Study Assistant CTA */}
       <PrimaryButton label="Create Notes in AI Study Assistant" onPress={() => onNavigate('ai-assistant')} />
 
-      {/* Teacher upload form */}
-      {isTeacher && (
-        <View style={[styles.panel, { backgroundColor: colors.card, borderColor: colors.border, gap: 12 }]}>
-          <SectionHeader title="Upload New Material" subtitle="PDF, DOCX, PPTX, TXT supported" />
-          <Field label="Document Title" value={title} onChangeText={setTitle} placeholder="e.g. Module 4: Relational Algebra & Normalization" />
-          <View>
-            <Text style={styles.fieldLabel}>Course Subject</Text>
-            <View style={styles.chipWrap}>
-              <TouchableOpacity
-                key="no-subject"
-                onPress={() => setSubjectId('')}
-                style={[styles.chip, subjectId === '' ? { backgroundColor: colors.primary } : { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
-              >
-                <Text style={{ fontSize: 11, fontWeight: '700', color: subjectId === '' ? '#fff' : colors.foreground }}>
-                  No Subject
-                </Text>
-              </TouchableOpacity>
-              {subjects.map((s) => (
-                <TouchableOpacity
-                  key={s.id}
-                  onPress={() => setSubjectId(s.id)}
-                  style={[styles.chip, subjectId === s.id ? { backgroundColor: colors.primary } : { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
-                >
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: subjectId === s.id ? '#fff' : colors.foreground }}>
-                    {s.code}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-          <Field label="Description / Topic Notes" value={description} onChangeText={setDescription} placeholder="Brief notes for students" multiline />
-          {pickedFile ? (
-            <View style={[styles.fileChip, { backgroundColor: colors.successSoft, borderColor: colors.success }]}>
-              <FileText size={16} color={colors.success} />
-              <Text style={{ color: colors.success, fontSize: 12, fontWeight: '700', flex: 1 }} numberOfLines={1}>
-                {pickedFile.name}
-              </Text>
-              <TouchableOpacity onPress={() => setPickedFile(null)}>
-                <X size={16} color={colors.success} />
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <TouchableOpacity onPress={pickFile} style={[styles.dropzone, { borderColor: colors.border }]} disabled={Platform.OS === 'web'}>
-              <UploadCloud size={22} color={colors.primary} />
-              <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }}>Tap to select a lecture file</Text>
-              <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>{Platform.OS === 'web' ? 'File upload is available in the native app.' : 'PDF, DOCX, PPTX, TXT format supported'}</Text>
-            </TouchableOpacity>
-          )}
-          {uploadMessage && (
-            <View style={[styles.uploadMsg, { backgroundColor: uploadMessage.includes('successfully') ? colors.successSoft : colors.dangerSoft }]}>
-              {uploadMessage.includes('successfully') ? <CheckCircle2 size={16} color={colors.success} /> : <X size={16} color={colors.danger} />}
-              <Text style={{ fontSize: 12, fontWeight: '600', color: uploadMessage.includes('successfully') ? colors.success : colors.danger, flex: 1 }}>
-                {uploadMessage}
-              </Text>
-            </View>
-          )}
-          <PrimaryButton
-            label={isUploading ? 'Uploading...' : 'Publish Course Material to Students'}
-            onPress={handleUpload}
-            loading={isUploading}
-            disabled={!pickedFile || Platform.OS === 'web'}
-          />
-        </View>
+      {/* Teacher/admin upload modal trigger */}
+      {isStaff && (
+        <PrimaryButton
+          label="Upload Material"
+          onPress={() => setUploadOpen(true)}
+          style={styles.uploadBtn}
+        />
       )}
 
       {/* Catalog */}
@@ -401,42 +280,40 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
                   activeOpacity={0.7}
                   style={[styles.matCard, { borderColor: colors.border }]}
                 >
-                  <Text style={[styles.matTitle, { color: colors.foreground }]} numberOfLines={1}>{m.title}</Text>
-                  {m.description && <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 17 }} numberOfLines={2}>{m.description}</Text>}
-                  {m.subjectName && (
-                    <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '600' }}>{m.subjectName}</Text>
+                <Text style={[styles.matTitle, { color: colors.foreground }]} numberOfLines={1}>{m.title}</Text>
+                {m.description && <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 17 }} numberOfLines={2}>{m.description}</Text>}
+                {m.subjectName && (
+                  <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '600' }}>{m.subjectName}</Text>
+                )}
+                <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>
+                  {new Date(m.createdAt).toLocaleDateString()}
+                </Text>
+                <View style={styles.matActions}>
+                  <TouchableOpacity
+                    onPress={() => handleDownloadMaterial(m)}
+                    disabled={previewBusy === m.id}
+                    style={[styles.actionBtn, styles.actionBtnFull, { backgroundColor: colors.surfaceAlt }]}
+                  >
+                    {previewBusy === m.id ? (
+                      <Text style={{ color: colors.primary, fontSize: 10, fontWeight: '800' }}>...</Text>
+                    ) : (
+                      <>
+                        <Download size={15} color={colors.foreground} />
+                        <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 11, fontWeight: '700' }}>Download</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                  {canDeleteMaterial(m) && (
+                    <TouchableOpacity
+                      onPress={() => openDelete(m)}
+                      style={[styles.actionBtn, styles.actionBtnFull, { backgroundColor: colors.dangerSoft }]}
+                    >
+                      <Trash2 size={15} color={colors.danger} />
+                      <Text numberOfLines={1} style={{ color: colors.danger, fontSize: 11, fontWeight: '700' }}>Delete</Text>
+                    </TouchableOpacity>
                   )}
-                  <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>
-                    {new Date(m.createdAt).toLocaleDateString()}
-                  </Text>
-                  <View style={styles.matActions}>
-                    <TouchableOpacity onPress={() => handleDownloadTxt(m)} style={[styles.actionBtn, styles.actionBtnFull, { backgroundColor: colors.surfaceAlt }]}>
-                      <Download size={15} color={colors.foreground} />
-                      <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 11, fontWeight: '700' }}>Download</Text>
-                    </TouchableOpacity>
-                    {onCreateNotes && (
-                      <TouchableOpacity
-                        onPress={() => onCreateNotes(m)}
-                        style={[styles.actionBtn, styles.actionBtnFull, { backgroundColor: colors.primary, justifyContent: 'center' }]}
-                      >
-                        <Text numberOfLines={1} style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Create Notes</Text>
-                      </TouchableOpacity>
-                    )}
-                    {canDeleteMaterial(m) && (
-                      <TouchableOpacity
-                        onPress={() => openDelete(m)}
-                        style={[styles.actionBtn, styles.actionBtnFull, { backgroundColor: colors.dangerSoft }]}
-                      >
-                        <Trash2 size={15} color={colors.danger} />
-                        <Text numberOfLines={1} style={{ color: colors.danger, fontSize: 11, fontWeight: '700' }}>Delete</Text>
-                      </TouchableOpacity>
-                    )}
-                    <TouchableOpacity onPress={() => openFlag(m)} style={[styles.actionBtn, styles.actionBtnFull, { backgroundColor: colors.warningSoft }]}>
-                      <Flag size={15} color={colors.warning} />
-                      <Text numberOfLines={1} style={{ color: colors.warning, fontSize: 11, fontWeight: '700' }}>Flag</Text>
-                    </TouchableOpacity>
-                  </View>
-                </TouchableOpacity>
+                </View>
+              </TouchableOpacity>
             ))}
           </View>
         )}
@@ -468,7 +345,6 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
           <View style={[styles.previewPaper, { backgroundColor: colors.surfaceAlt }]}>
             {!isAiMaterial(previewMaterial) && (
               <>
-                {/* Paper Header */}
                 <View style={styles.previewHeader}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     {previewMaterial?.subjectName && (
@@ -528,11 +404,22 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
         )}
 
         <View style={styles.modalActions}>
-          <OutlineButton label={(previewMaterial?.fileType || '').toLowerCase() === 'pdf' ? 'Download PDF' : 'Download as PDF'} onPress={() => previewMaterial && handleDownloadPdf(previewMaterial)} style={{ flex: 1 }} />
-          <OutlineButton label="Download TXT" onPress={() => previewMaterial && handleDownloadTxt(previewMaterial)} style={{ flex: 1 }} />
+          <OutlineButton
+            label={previewBusy === previewMaterial?.id ? 'Downloading...' : (isAiMaterial(previewMaterial) ? 'Download PDF' : `Download ${fileExtFor(previewMaterial).toUpperCase()}`)}
+            onPress={() => { if (previewMaterial) handleDownloadMaterial(previewMaterial); }}
+            style={{ flex: 1 }}
+          />
         </View>
       </Modal>
 
+      <MaterialUploadModal
+        visible={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        subjects={subjects}
+        onUploaded={handleUploaded}
+      />
+
+      {/* Filter dropdown modal */}
       <Modal visible={showFilterDropdown} onClose={() => setShowFilterDropdown(false)} title="Filter by Subject">
         <View style={{ gap: 8 }}>
           <TouchableOpacity
@@ -576,24 +463,8 @@ export default function MaterialsScreen({ onNavigate, onCreateNotes }: { onNavig
           </View>
         </View>
       </Modal>
-
-      {/* Flag material modal */}
-      <Modal visible={flagOpen} onClose={() => setFlagOpen(false)} title="Flag Material" subtitle="Report an issue with this material.">
-        <View style={{ gap: 10 }}>
-          <Field label="Category" value={flagCategory} onChangeText={(v) => setFlagCategory(v as MaterialFlagCategory)} />
-          <Field label="Note (optional)" value={flagNote} onChangeText={setFlagNote} placeholder="Add details..." multiline />
-          <View style={styles.btnRow}>
-            <OutlineButton label="Cancel" onPress={() => setFlagOpen(false)} style={{ flex: 1 }} />
-            <PrimaryButton label={flagLoading ? 'Sending...' : 'Submit Flag'} onPress={handleFlagSubmit} loading={flagLoading} disabled={flagLoading} style={{ flex: 1 }} />
-          </View>
-        </View>
-      </Modal>
     </ScrollView>
   );
-}
-
-function isAiMaterial(m: Material | null): boolean {
-  return !!m && (m.fileType || '').toLowerCase().startsWith('ai-');
 }
 
 const styles = StyleSheet.create({
@@ -605,9 +476,7 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99, borderWidth: 1 },
   dropdown: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, marginTop: 6 },
   dropdownOption: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12 },
-  dropzone: { borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', padding: 20, alignItems: 'center', gap: 6 },
-  fileChip: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, borderWidth: 1, padding: 12 },
-  uploadMsg: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, padding: 12 },
+  uploadBtn: { alignSelf: 'flex-start' },
   panel: { borderRadius: 16, borderWidth: 1, padding: 16 },
   matCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 5 },
   matTitle: { fontSize: 14, fontWeight: '800' },
@@ -618,6 +487,6 @@ const styles = StyleSheet.create({
   previewHeader: { gap: 6, marginBottom: 10 },
   previewTitle: { fontSize: 16, fontWeight: '800' },
   previewDivider: { height: 1, marginBottom: 12 },
-  modalActions: { flexDirection: 'row', gap: 10, marginTop: 14 },
-  btnRow: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  modalActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  btnRow: { flexDirection: 'row', gap: 8 },
 });

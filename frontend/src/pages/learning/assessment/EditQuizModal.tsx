@@ -2,7 +2,7 @@ import { Check, CheckSquare, Pencil, Plus, X } from "lucide-react";
 import type { RefObject } from "react";
 import type { Quiz, QuizQuestion, Subject, User } from "../../../types";
 import { EditQuizQuestionCard } from "./EditQuizQuestionCard";
-import { FIXED_DIFFICULTY, FIXED_PASS_PERCENTAGE } from "./assessmentUtils";
+import { FIXED_DIFFICULTY, FIXED_PASS_PERCENTAGE, DEFAULT_QUESTIONS_PER_PAGE } from "./assessmentUtils";
 
 interface EditQuizModalProps {
   editingQuiz: Quiz;
@@ -27,6 +27,10 @@ interface EditQuizModalProps {
   setEditRevealAnswers: (value: boolean) => void;
   editDeadline: string;
   setEditDeadline: (value: string) => void;
+  editLayoutMode: "one" | "scroll" | "paged";
+  setEditLayoutMode: (value: "one" | "scroll" | "paged") => void;
+  editQuestionsPerPage: number;
+  setEditQuestionsPerPage: (value: number) => void;
   editQuestions: QuizQuestion[];
   setEditQuestions: (questions: QuizQuestion[]) => void;
   editQuestionListRef: RefObject<HTMLDivElement | null>;
@@ -251,23 +255,60 @@ export function EditQuizModal({
                 Students can see correct answers after submitting
               </label>
             </div>
-            <div>
-              <label className="block font-bold text-foreground mb-1">Deadline (Optional)</label>
-              <input
-                type="datetime-local"
-                value={editDeadline}
-                onChange={(e) => {
-      setEditDeadline(e.target.value);
-      markEditDirty();
-    }}
-                className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-              <p className="text-[11px] text-muted-foreground mt-1">
-                After this date students can no longer submit. Unattempted quizzes are marked Missing (0%) in grades.
+              <div>
+                <label className="block font-bold text-foreground mb-1">Deadline (Optional)</label>
+                <input
+                  type="datetime-local"
+                  value={editDeadline}
+                  onChange={(e) => {
+        setEditDeadline(e.target.value);
+        markEditDirty();
+      }}
+                  className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  After this date students can no longer submit. Unattempted quizzes are marked Missing (0%) in grades.
+                </p>
+              </div>
+            </div>
+          )}
+          
+          {/* Quiz Layout / Paging (teacher quizzes) */}
+          <div className="animate-in fade-in zoom-in-95 sm:col-span-2">
+            <label className="block font-bold text-foreground mb-1">Quiz Layout</label>
+            <select
+              value={editLayoutMode}
+              onChange={(e) => {
+                setEditLayoutMode(e.target.value as "one" | "scroll" | "paged");
+                markEditDirty();
+              }}
+              className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+            >
+              <option value="paged">Paged (questions split across pages)</option>
+              <option value="scroll">Scroll (all questions on one page)</option>
+              <option value="one">One Question at a Time</option>
+            </select>
+            <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-foreground mb-1 text-xs">Questions Per Page</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={editQuestionsPerPage}
+                  onChange={(e) => {
+                    setEditQuestionsPerPage(Math.max(1, Math.min(50, Number(e.target.value) || DEFAULT_QUESTIONS_PER_PAGE)));
+                    markEditDirty();
+                  }}
+                  disabled={editLayoutMode !== "paged"}
+                  className={`w-full p-2.5 bg-${editLayoutMode === "paged" ? "muted/30" : "muted/100"} border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary cursor-${editLayoutMode === "paged" ? "default" : "not-allowed"}`}
+                />
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-1 self-start sm:self-baseline">
+                Only applies when layout is Paged. Defaults to {DEFAULT_QUESTIONS_PER_PAGE}.
               </p>
             </div>
           </div>
-          )}
 
           </div>
 

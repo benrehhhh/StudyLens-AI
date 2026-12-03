@@ -7,6 +7,7 @@ import { EditQuizModal } from "./EditQuizModal";
 import {
   FIXED_DIFFICULTY,
   FIXED_PASS_PERCENTAGE,
+  DEFAULT_QUESTIONS_PER_PAGE,
   normalizeQuestionForEdit,
   toLocalInputValue,
   validateQuizQuestion,
@@ -43,6 +44,10 @@ export function QuizEditorModal({
   const [editAttempts, setEditAttempts] = useState(quiz.attemptsAllowed || 3);
   const [editRevealAnswers, setEditRevealAnswers] = useState(quiz.revealAnswers !== false);
   const [editDeadline, setEditDeadline] = useState(toLocalInputValue(quiz.deadline));
+  const [editLayoutMode, setEditLayoutMode] = useState<"one" | "scroll" | "paged">(
+    quiz.layoutMode === "one" || quiz.layoutMode === "scroll" || quiz.layoutMode === "paged" ? quiz.layoutMode : "paged"
+  );
+  const [editQuestionsPerPage, setEditQuestionsPerPage] = useState<number>(quiz.questionsPerPage || DEFAULT_QUESTIONS_PER_PAGE);
   const [editQuestions, setEditQuestions] = useState<QuizQuestion[]>(
     (quiz.questions || []).map(normalizeQuestionForEdit)
   );
@@ -135,6 +140,8 @@ export function QuizEditorModal({
           difficulty: FIXED_DIFFICULTY,
           attemptsAllowed: editLimitAttempts ? editAttempts : 0,
           revealAnswers: editRevealAnswers,
+          layoutMode: editLayoutMode,
+          questionsPerPage: editLayoutMode === "paged" ? editQuestionsPerPage : DEFAULT_QUESTIONS_PER_PAGE,
           deadline: editDeadline ? new Date(editDeadline).toISOString() : null,
           questions: editQuestions,
         }),
@@ -185,6 +192,10 @@ export function QuizEditorModal({
         setEditRevealAnswers={setEditRevealAnswers}
         editDeadline={editDeadline}
         setEditDeadline={setEditDeadline}
+        editLayoutMode={editLayoutMode}
+        setEditLayoutMode={setEditLayoutMode}
+        editQuestionsPerPage={editQuestionsPerPage}
+        setEditQuestionsPerPage={setEditQuestionsPerPage}
         editQuestions={editQuestions}
         setEditQuestions={setEditQuestions}
         editQuestionListRef={editQuestionListRef}

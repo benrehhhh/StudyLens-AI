@@ -122,6 +122,8 @@ export interface Quiz {
   lastScoreRaw?: number; // latest attempt raw score (student requester only)
   lastMaxScore?: number; // latest attempt max score (student requester only)
   revealAnswers?: boolean; // teacher toggle: students can see correct answers
+  layoutMode?: "one" | "scroll" | "paged"; // authored quiz layout (default paged)
+  questionsPerPage?: number; // questions per page when paged (default 3)
   deadline?: string | null; // ISO timestamp: submissions blocked after this
   createdAt: string;
 }

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, View, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
+import { Alert, StyleSheet, Text, View, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { FileText, BarChart2, Plus, Trash2, Users, GraduationCap, Sparkles, X, Check, Download } from 'lucide-react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
@@ -47,6 +47,8 @@ export default function ReportsScreen({ onNavigate }: { onNavigate: (tab: string
 
   const [viewing, setViewing] = useState<GeneratedReport | null>(null);
   const [exportingId, setExportingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const loadReports = useCallback(async () => {
     try {
@@ -99,11 +101,6 @@ export default function ReportsScreen({ onNavigate }: { onNavigate: (tab: string
     }
   };
 
-const removeReport = async (id: string) => {
-    await deleteReport(id);
-    setReports((prev) => prev.filter((r) => r.id !== id));
-  };
-
   const exportReportCSV = async (report: GeneratedReport) => {
     setExportingId(report.id);
     try {
@@ -111,8 +108,9 @@ const removeReport = async (id: string) => {
       const content =
         `Report,${report.reportType}\nTitle,${report.title}\nGenerated,${report.generatedAt}\n\n` +
         rows.map((r) => `"${r.label.replace(/"/g, '""')}","${r.value.replace(/"/g, '""')}"`).join('\n');
-      await saveTextFile(`${report.title.replace(/[^a-z0-9]+/gi, '_') || 'report'}.csv`, content, 'text/csv', report.title);
-      showToast('Report exported as CSV.');
+      const csvOutcome = await saveTextFile(`${report.title.replace(/[^a-z0-9]+/gi, '_') || 'report'}.csv`, content, 'text/csv', report.title);
+      if (csvOutcome === 'saved') showToast('Report exported as CSV.');
+      else if (csvOutcome === 'shared') showToast('Opened the share sheet for the CSV.', 'info');
     } catch (err) {
       showToast((err as Error).message || 'Could not export the report.', 'error');
     } finally {
@@ -130,8 +128,9 @@ const removeReport = async (id: string) => {
         metaLine: `${report.reportType} · Generated ${report.generatedAt}`,
         items,
       });
-      await saveBytesFile(`${report.title.replace(/[^a-z0-9]+/gi, '_') || 'report'}.pdf`, bytes, 'application/pdf', report.title);
-      showToast('Report exported as PDF.');
+      const pdfOutcome = await saveBytesFile(`${report.title.replace(/[^a-z0-9]+/gi, '_') || 'report'}.pdf`, bytes, 'application/pdf', report.title);
+      if (pdfOutcome === 'saved') showToast('Report exported as PDF.');
+      else if (pdfOutcome === 'shared') showToast('Opened the share sheet for the PDF.', 'info');
     } catch (err) {
       showToast((err as Error).message || 'Could not export the report.', 'error');
     } finally {
@@ -206,7 +205,7 @@ const removeReport = async (id: string) => {
       ) : (
         <View style={{ gap: 10 }}>
           {reports.map((r) => (
-            <Card key={r.id} style={{ gap: 8 }}>
+            <Card key={r.id} style={{ gap: 8 }} onPress={() => setViewing(r)}>
               <View style={styles.reportRow}>
                 <View style={{ flex: 1, gap: 4 }}>
                   <View style={styles.reportTags}>
@@ -225,8 +224,40 @@ const removeReport = async (id: string) => {
                   <TouchableOpacity onPress={() => exportReportPDF(r)} disabled={exportingId === r.id} style={[styles.iconBtn, { backgroundColor: colors.warningSoft, opacity: exportingId === r.id ? 0.5 : 1 }]}>
                     <FileText size={16} color={colors.warning} />
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={() => removeReport(r.id)} style={[styles.iconBtn, { backgroundColor: 'rgba(239,68,68,0.12)' }]}>
-                    <Trash2 size={16} color={colors.danger} />
+                  <TouchableOpacity
+                    onPress={() => {
+                      Alert.alert(
+                        'Delete Report',
+                        `Delete "${r.title}"? This cannot be undone.`,
+                        [
+                          { text: 'Cancel', style: 'cancel' },
+                          {
+                            text: 'Delete',
+                            style: 'destructive',
+                            onPress: async () => {
+                              setDeletingId(r.id);
+                              try {
+                                await deleteReport(r.id);
+                                setReports((prev) => prev.filter((x) => x.id !== r.id));
+                                showToast('Report deleted.');
+                              } catch {
+                                showToast('Could not delete the report.', 'error');
+                              } finally {
+                                setDeletingId(null);
+                              }
+                            },
+                          },
+                        ]
+                      );
+                    }}
+                    disabled={deletingId === r.id}
+                    style={[styles.iconBtn, { backgroundColor: 'rgba(239,68,68,0.12)', opacity: deletingId === r.id ? 0.5 : 1 }]}
+                  >
+                    {deletingId === r.id ? (
+                      <Text style={{ color: colors.danger, fontSize: 10, fontWeight: '800' }}>…</Text>
+                    ) : (
+                      <Trash2 size={16} color={colors.danger} />
+                    )}
                   </TouchableOpacity>
                 </View>
               </View>
@@ -251,7 +282,7 @@ const removeReport = async (id: string) => {
               {students.length === 0 && (
                 <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>No students enrolled in your subjects yet.</Text>
               )}
-              <View style={styles.pickerWrap}>
+              <ScrollView style={styles.pickerWrap} showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                 {students.map((s) => (
                   <TouchableOpacity
                     key={s.id}
@@ -262,14 +293,14 @@ const removeReport = async (id: string) => {
                     <Text style={{ fontSize: 12, fontWeight: '700', color: targetId === s.id ? '#fff' : colors.foreground, flex: 1 }}>{s.name}</Text>
                   </TouchableOpacity>
                 ))}
-              </View>
+              </ScrollView>
             </View>
           )}
 
           {reportType === 'Quiz Analytics' && (
             <View>
               <Text style={{ color: colors.mutedForeground, fontSize: 11, fontWeight: '700', marginBottom: 6 }}>Target Quiz (optional)</Text>
-              <View style={styles.pickerWrap}>
+              <ScrollView style={styles.pickerWrap} showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                 {quizzes.map((q) => (
                   <TouchableOpacity
                     key={q.id}
@@ -282,14 +313,14 @@ const removeReport = async (id: string) => {
                     </Text>
                   </TouchableOpacity>
                 ))}
-              </View>
+              </ScrollView>
             </View>
           )}
 
           {reportType === 'Subject Summary' && (
             <View>
               <Text style={{ color: colors.mutedForeground, fontSize: 11, fontWeight: '700', marginBottom: 6 }}>Target Subject (optional)</Text>
-              <View style={styles.pickerWrap}>
+              <ScrollView style={styles.pickerWrap} showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                 {subjects.map((s) => (
                   <TouchableOpacity
                     key={s.id}
@@ -302,7 +333,7 @@ const removeReport = async (id: string) => {
                     </Text>
                   </TouchableOpacity>
                 ))}
-              </View>
+              </ScrollView>
             </View>
           )}
 

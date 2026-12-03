@@ -41,6 +41,14 @@ const ACCEPTED_TYPES = [
 
 type Mode = 'quiz' | 'flashcards' | 'summary' | 'reviewer';
 type QuizCounts = { multiple_choice: string; identification: string; true_false: string };
+type ModeOutput = { type: Mode; data: Quiz | FlashcardDeck | StudySummary | Reviewer };
+type ModeDraft = { output: ModeOutput; draftTitle: string; savedNote: string | null };
+const EMPTY_MODE_DRAFTS: Record<Mode, ModeDraft | null> = {
+  quiz: null,
+  flashcards: null,
+  summary: null,
+  reviewer: null,
+};
 
 const MAX_AI_QUESTIONS = 50;
 const MAX_AI_FLASHCARDS = 50;
@@ -115,10 +123,10 @@ export default function AIStudyAssistantScreen({
   const [text, setText] = useState('');
   const [cardCount, setCardCount] = useState('');
   const [quizCounts, setQuizCounts] = useState<QuizCounts>(EMPTY_QUIZ_COUNTS);
-  const [quizRevealAnswers, setQuizRevealAnswers] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [output, setOutput] = useState<{ type: Mode; data: Quiz | FlashcardDeck | StudySummary | Reviewer } | null>(null);
+  const [output, setOutput] = useState<ModeOutput | null>(null);
+  const [modeDrafts, setModeDrafts] = useState<Record<Mode, ModeDraft | null>>(EMPTY_MODE_DRAFTS);
   const [titleExists, setTitleExists] = useState(false);
   const [savingOutput, setSavingOutput] = useState(false);
   const [savedNote, setSavedNote] = useState<string | null>(null);
@@ -127,6 +135,10 @@ export default function AIStudyAssistantScreen({
   const [offlineNotice, setOfflineNotice] = useState(false);
   const [offlineReason, setOfflineReason] = useState('');
   const generateAbortRef = useRef<AbortController | null>(null);
+  const modeRef = useRef<Mode>(mode);
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [pickedFile, setPickedFile] = useState<{ uri: string; name: string; type: string } | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -226,6 +238,25 @@ export default function AIStudyAssistantScreen({
 
   const modeLabel = mode === 'quiz' ? 'Quiz' : mode === 'flashcards' ? 'Flashcard Deck' : mode === 'summary' ? 'Summary' : 'Reviewer';
 
+  const handleModeSelect = (next: Mode) => {
+    if (next === mode) return;
+    setModeDrafts((prev) => ({
+      ...prev,
+      [mode]: output ? { output, draftTitle, savedNote } : prev[mode],
+    }));
+    const restored = modeDrafts[next];
+    setMode(next);
+    modeRef.current = next;
+    setOutput(restored?.output ?? null);
+    setDraftTitle(restored?.draftTitle ?? '');
+    setSavedNote(restored?.savedNote ?? null);
+    setError(null);
+    setSaveError(null);
+    setOfflineNotice(false);
+    setOfflineReason('');
+    setTitleExists(false);
+  };
+
   const handleGenerate = async () => {
     if (!canGenerate || !currentUser) return;
     const parseQuizCount = (v: string): number => {
@@ -254,8 +285,10 @@ export default function AIStudyAssistantScreen({
     setOfflineNotice(false);
     const controller = new AbortController();
     generateAbortRef.current = controller;
+    const requestedMode = mode;
     const base = {
       textContent: text,
+      instructions: pickedFile ? '' : text,
       createdById: currentUser.id,
       createdByName: currentUser.name,
     };
@@ -270,19 +303,23 @@ export default function AIStudyAssistantScreen({
         draft = await aiGenerateDraft('quiz', {
           ...base,
           difficulty: 'medium',
-          revealAnswers: quizRevealAnswers,
+          revealAnswers: true,
           ...(Object.keys(explicitQuizCounts).length > 0 ? { quizCounts: explicitQuizCounts } : {}),
         }, controller.signal);
+        if (modeRef.current !== requestedMode) return;
         setTitleExists(draft.titleExists === true);
         setOutput({ type: 'quiz', data: shuffleQuizAnswers(draft as unknown as Quiz) });
       } else if (mode === 'flashcards') {
         draft = await aiGenerateDraft('flashcards', { ...base, cardCount: parseCount(cardCount) }, controller.signal);
+        if (modeRef.current !== requestedMode) return;
         setOutput({ type: 'flashcards', data: draft as unknown as FlashcardDeck });
       } else if (mode === 'summary') {
         draft = await aiGenerateDraft('summary', { ...base }, controller.signal);
+        if (modeRef.current !== requestedMode) return;
         setOutput({ type: 'summary', data: draft as unknown as StudySummary });
       } else {
         draft = await aiGenerateDraft('reviewer', { ...base }, controller.signal);
+        if (modeRef.current !== requestedMode) return;
         setOutput({ type: 'reviewer', data: draft as unknown as Reviewer });
       }
       setOfflineNotice((draft as { source?: string }).source === 'offline-fallback');
@@ -308,15 +345,15 @@ export default function AIStudyAssistantScreen({
   // button names exactly where the resource will appear.
   const isStaffAccount = currentUser?.role === 'teacher' || currentUser?.role === 'admin';
   const saveDestinationLabel = (() => {
-    if (output?.type === 'quiz') return isStaffAccount ? 'Save to Assessment Management' : 'Save to Take Quizzes & Tests';
-    if (output?.type === 'flashcards') return isStaffAccount ? 'Save to Upload & Manage Materials' : 'Save to Flashcards';
+    if (mode === 'quiz') return isStaffAccount ? 'Save to Assessment Management' : 'Save to Take Quizzes & Tests';
+    if (mode === 'flashcards') return isStaffAccount ? 'Save to Upload & Manage Materials' : 'Save to Flashcards';
     return isStaffAccount ? 'Save to Upload & Manage Materials' : 'Save to Learning Materials';
   })();
 
-  const resetWorkspace = () => {
+  const resetWorkspace = (keepOutput = false) => {
     setText('');
     setPickedFile(null);
-    setOutput(null);
+    if (!keepOutput) setOutput(null);
     setDraftTitle('');
     setTitleExists(false);
     setOfflineNotice(false);
@@ -334,7 +371,7 @@ export default function AIStudyAssistantScreen({
         title: draftTitle || (output.data as { title?: string }).title,
         userRole: currentUser.role,
         quizType: currentUser.role === 'teacher' ? 'teacher' : 'student',
-        revealAnswers: output.type === 'quiz' ? quizRevealAnswers : undefined,
+        revealAnswers: output.type === 'quiz' ? true : undefined,
       } as Record<string, unknown>;
       delete payload.subjectId;
       delete payload.subjectName;
@@ -351,7 +388,7 @@ export default function AIStudyAssistantScreen({
         dest = isStaffAccount ? 'Summary saved to Upload & Manage Materials — assign a subject there.' : 'Summary saved to Learning Materials.';
       }
       setSavedNote(dest);
-      resetWorkspace();
+      resetWorkspace(true);
     } catch (err) {
       const msg = friendlyAiError((err as Error).message || 'Could not save the resource.');
       showToast(msg, 'error');
@@ -362,6 +399,7 @@ export default function AIStudyAssistantScreen({
   };
 
   const handleDiscardOutput = () => {
+    setModeDrafts((prev) => ({ ...prev, [mode]: null }));
     resetWorkspace();
     setSavedNote(null);
     setSaveError(null);
@@ -401,7 +439,7 @@ export default function AIStudyAssistantScreen({
           ] as { key: Mode; label: string; Icon: React.ComponentType<any> }[]).map(({ key, label, Icon }) => (
             <TouchableOpacity
               key={key}
-              onPress={() => setMode(key)}
+              onPress={() => handleModeSelect(key)}
               style={[styles.modeBtn, mode === key ? { backgroundColor: colors.primary, borderColor: colors.primary } : { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
             >
               <Icon size={18} color={mode === key ? '#fff' : colors.mutedForeground} />
@@ -461,29 +499,6 @@ export default function AIStudyAssistantScreen({
                 Leave these blank to use your prompt, or default to 5 multiple-choice questions. Max {MAX_AI_QUESTIONS} total.
               </Text>
             </View>
-            {currentUser?.role === 'teacher' && (
-              <View style={{ gap: 6 }}>
-                <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }}>Show correct answers to students</Text>
-                <View style={styles.chipRow}>
-                  {[true, false].map((on) => (
-                    <TouchableOpacity
-                      key={String(on)}
-                      onPress={() => setQuizRevealAnswers(on)}
-                      style={[
-                        styles.chip,
-                        quizRevealAnswers === on
-                          ? { backgroundColor: colors.primary, borderColor: colors.primary }
-                          : { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-                      ]}
-                    >
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: quizRevealAnswers === on ? '#fff' : colors.foreground }}>
-                        {on ? 'Yes' : 'No'}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-            )}
           </>
         )}
         {mode === 'flashcards' && (
@@ -602,8 +617,8 @@ export default function AIStudyAssistantScreen({
             ) : (
               <>
                 <View style={styles.outputActions}>
-                  <OutlineButton label="Discard" onPress={handleDiscardOutput} style={{ flexBasis: '45%', flexGrow: 1 }} />
-                  <PrimaryButton label={saveDestinationLabel} onPress={handleSaveOutput} loading={savingOutput} disabled={savingOutput} style={{ flexBasis: '45%', flexGrow: 1 }} />
+                  <PrimaryButton label={saveDestinationLabel} onPress={handleSaveOutput} loading={savingOutput} disabled={savingOutput} style={{ width: '100%' }} />
+                  <OutlineButton label="Discard" onPress={handleDiscardOutput} style={{ width: '100%' }} />
                 </View>
                 {saveError && (
                   <Text style={{ color: colors.danger, fontSize: 11, fontWeight: '600' }}>{saveError}</Text>
@@ -740,10 +755,8 @@ const styles = StyleSheet.create({
   modeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   modeBtn: { flexGrow: 1, flexBasis: '46%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 12, borderWidth: 1, paddingVertical: 13 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   quizCountRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   quizCountField: { flexGrow: 1, flexBasis: 88, minWidth: 88 },
-  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99, borderWidth: 1 },
   attachChip: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, borderWidth: 1, padding: 10 },
   promptRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   attachBtn: { width: 44, height: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
@@ -761,7 +774,7 @@ const styles = StyleSheet.create({
   bulletDot: { width: 7, height: 7, borderRadius: 4, marginTop: 5 },
   savedNote: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, padding: 12 },
   titleWarn: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderRadius: 12, borderWidth: 1, padding: 12 },
-  outputActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  outputActions: { flexDirection: 'column', gap: 10 },
   topicCard: { borderRadius: 12, borderWidth: 1, padding: 12, gap: 6 },
   conceptWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
 });

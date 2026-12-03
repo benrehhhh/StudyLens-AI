@@ -9,6 +9,7 @@ import {
   Linking,
   Platform,
   TextInput,
+  Image,
 } from 'react-native';
 import { File, Directory, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -72,6 +73,7 @@ import { useAnnouncements } from '../context/AnnouncementsContext';
 import { Card, Badge, LoadingView, EmptyState, Modal, Field, PrimaryButton, OutlineButton } from '../components/ui';
 import { getQuizProgresses, SavedQuizProgress } from '../utils/storage';
 import { MaterialFileViewer, materialViewerExt } from '../components/MaterialFileViewer';
+import { UserInfoModal, type UserInfo } from '../components/UserInfoModal';
 
 type TabKey = 'people' | 'materials' | 'quizzes' | 'announcements' | 'grades';
 
@@ -142,7 +144,8 @@ export default function SubjectDetailScreen({
   const { showToast } = useToast();
   const { announcements, addLocalAnnouncement, reloadAnnouncements } = useAnnouncements();
 
-  const [tab, setTab] = useState<TabKey>(initialTab || 'materials');
+  const [tab, setTab] = useState<TabKey>(initialTab || 'people');
+  const [selectedPerson, setSelectedPerson] = useState<UserInfo | null>(null);
 
   useEffect(() => {
     if (initialTab && initialTab !== tab) setTab(initialTab);
@@ -646,7 +649,12 @@ const confirmDeleteMaterial = (m: Material) => {
       </View>
 
       {/* Tab bar */}
-      <View style={[styles.tabBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={[styles.tabBar, { backgroundColor: colors.card, borderColor: colors.border }]}
+        contentContainerStyle={styles.tabBarContent}
+      >
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = tab === t.key;
@@ -654,6 +662,8 @@ const confirmDeleteMaterial = (m: Material) => {
             <TouchableOpacity
               key={t.key}
               onPress={() => setTab(t.key)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
               style={[styles.tabItem, active && { backgroundColor: colors.primary }]}
             >
               <Icon size={14} color={active ? '#fff' : colors.mutedForeground} />
@@ -670,7 +680,7 @@ const confirmDeleteMaterial = (m: Material) => {
             </TouchableOpacity>
           );
         })}
-      </View>
+      </ScrollView>
 
       {/* ===== People ===== */}
       {tab === 'people' && (
@@ -691,9 +701,30 @@ const confirmDeleteMaterial = (m: Material) => {
             {students.length + 1} people
           </Text>
 
-          <View style={[styles.teacherCard, { backgroundColor: colors.primarySoft, borderColor: colors.primary }]}>
-            <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
-              <ShieldCheck size={16} color="#fff" />
+          <TouchableOpacity
+            onPress={() =>
+              setSelectedPerson({
+                id: subject.teacherId,
+                name: subject.teacherName || 'Faculty',
+                email: '',
+                role: 'teacher',
+                department: subject.teacherDepartment,
+                status: 'active',
+                avatar: subject.teacherAvatar,
+              })
+            }
+            activeOpacity={0.8}
+            style={[styles.teacherCard, { backgroundColor: colors.primarySoft, borderColor: colors.primary }]}
+          >
+            <View style={[styles.avatar, { backgroundColor: colors.primary, overflow: 'hidden' }]}>
+              {resolveMaterialFileUrl(subject.teacherAvatar ?? undefined) ? (
+                <Image
+                  source={{ uri: resolveMaterialFileUrl(subject.teacherAvatar ?? undefined)! }}
+                  style={styles.avatarImage}
+                />
+              ) : (
+                <ShieldCheck size={16} color="#fff" />
+              )}
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '800' }} numberOfLines={1}>
@@ -704,7 +735,7 @@ const confirmDeleteMaterial = (m: Material) => {
               </Text>
             </View>
             <Badge text="Teacher" color={colors.primary} bg={colors.primarySoft} />
-          </View>
+          </TouchableOpacity>
 
           <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: '700', marginTop: 14, marginBottom: 8 }}>
             Enrolled Students ({students.length})
@@ -715,21 +746,47 @@ const confirmDeleteMaterial = (m: Material) => {
             </Text>
           ) : (
             <View style={{ gap: 8 }}>
-              {students.map((s) => (
-                <View key={s.id} style={[styles.studentRow, { borderColor: colors.border }]}>
-                  <View style={[styles.avatar, { backgroundColor: colors.indigoSoft }]}>
-                    <UserCheck size={15} color={colors.primary} />
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
-                      {s.name}
-                    </Text>
-                    <Text style={{ color: colors.mutedForeground, fontSize: 11 }} numberOfLines={1}>
-                      Student ID: {s.studentId || s.email}
-                    </Text>
-                  </View>
-                </View>
-              ))}
+              {students.map((s) => {
+                const studentAvatar = resolveMaterialFileUrl(s.avatar ?? undefined);
+                return (
+                  <TouchableOpacity
+                    key={s.id}
+                    onPress={() =>
+                      setSelectedPerson({
+                        id: s.id,
+                        name: s.name,
+                        email: s.email,
+                        role: 'student',
+                        department: s.department,
+                        studentId: s.studentId,
+                        status: s.status,
+                        avatar: s.avatar,
+                      })
+                    }
+                    activeOpacity={0.8}
+                    style={[styles.studentRow, { borderColor: colors.border }]}
+                  >
+                    <View style={[styles.avatar, { backgroundColor: colors.indigoSoft, overflow: 'hidden' }]}>
+                      {studentAvatar ? (
+                        <Image source={{ uri: studentAvatar }} style={styles.avatarImage} />
+                      ) : (
+                        <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>
+                          {s.name.charAt(0).toUpperCase()}
+                        </Text>
+                      )}
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
+                        {s.name}
+                      </Text>
+                      <Text style={{ color: colors.mutedForeground, fontSize: 11 }} numberOfLines={1}>
+                        Student ID: {s.studentId || s.email}
+                      </Text>
+                    </View>
+                    <ChevronRight size={15} color={colors.mutedForeground} />
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           )}
         </View>
@@ -1560,6 +1617,8 @@ const confirmDeleteMaterial = (m: Material) => {
         </View>
       </Modal>
 
+      <UserInfoModal user={selectedPerson} onClose={() => setSelectedPerson(null)} />
+
     </ScrollView>
   );
 }
@@ -1572,14 +1631,16 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 20, fontWeight: '900', letterSpacing: -0.4 },
   headerStats: { flexDirection: 'row', alignItems: 'center', gap: 16, flexWrap: 'wrap', marginTop: 2 },
   headerStat: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  tabBar: { flexDirection: 'row', borderRadius: 14, borderWidth: 1, padding: 4, gap: 4, overflow: 'hidden' },
-  tabItem: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9, borderRadius: 10 },
+  tabBar: { flexGrow: 0, borderRadius: 14, borderWidth: 1 },
+  tabBarContent: { flexDirection: 'row', padding: 4, gap: 4 },
+  tabItem: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10 },
   tabCount: { minWidth: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   panel: { borderRadius: 16, borderWidth: 1, padding: 16 },
   panelHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   panelTitle: { fontSize: 16, fontWeight: '800' },
   teacherCard: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, borderWidth: 1, padding: 12 },
   avatar: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  avatarImage: { width: '100%', height: '100%' },
   studentRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, borderWidth: 1, padding: 10 },
   rowCard: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, borderWidth: 1, padding: 12 },
   rowMain: { flex: 1, gap: 4, minWidth: 0 },

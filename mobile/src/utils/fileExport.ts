@@ -24,8 +24,9 @@ function safeName(name: string): string {
 async function shareCachedFile(file: File, mimeType: string, dialogTitle: string): Promise<SaveOutcome> {
   if (await Sharing.isAvailableAsync()) {
     await Sharing.shareAsync(file.uri, { mimeType, dialogTitle });
+    return 'shared';
   }
-  return 'shared';
+  return 'canceled';
 }
 
 async function saveViaAndroidFilePicker(

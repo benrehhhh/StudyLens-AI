@@ -1,8 +1,6 @@
 import React, { useState } from "react";
 import { Smartphone, X } from "lucide-react";
 
-const BANNER_KEY = "studylens_mobile_banner_dismissed";
-
 function isMobileBrowser(): boolean {
   if (typeof navigator === "undefined") return false;
   // UA heuristics: anything that looks like a phone/tablet browser.
@@ -15,21 +13,10 @@ function isMobileBrowser(): boolean {
 }
 
 export default function MobileAppBanner({ darkMode }: { darkMode?: boolean }) {
-  const [visible, setVisible] = useState<boolean>(() => {
-    try {
-      return !(localStorage.getItem(BANNER_KEY) === "1") && isMobileBrowser();
-    } catch {
-      return false;
-    }
-  });
+  const [visible, setVisible] = useState<boolean>(isMobileBrowser);
 
   const dismiss = () => {
     setVisible(false);
-    try {
-      localStorage.setItem(BANNER_KEY, "1");
-    } catch {
-      // ignore storage failures
-    }
   };
 
   if (!visible) return null;

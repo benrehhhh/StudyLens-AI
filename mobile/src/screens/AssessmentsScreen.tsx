@@ -134,6 +134,8 @@ export default function AssessmentsScreen({
   const [eqAttempts, setEqAttempts] = useState(3);
   const [eqRevealAnswers, setEqRevealAnswers] = useState(true);
   const [eqDeadline, setEqDeadline] = useState('');
+  const [eqLayoutMode, setEqLayoutMode] = useState<'one' | 'scroll' | 'paged'>('paged');
+  const [eqQuestionsPerPage, setEqQuestionsPerPage] = useState(3);
   const [savingEdit, setSavingEdit] = useState(false);
 
   const isStaff = currentUser?.role === 'teacher';
@@ -169,6 +171,8 @@ export default function AssessmentsScreen({
   const [cqAttempts, setCqAttempts] = useState(3);
   const [cqReveal, setCqReveal] = useState(true);
   const [cqDeadline, setCqDeadline] = useState('');
+  const [cqLayoutMode, setCqLayoutMode] = useState<'one' | 'scroll' | 'paged'>('paged');
+  const [cqQuestionsPerPage, setCqQuestionsPerPage] = useState(3);
   const [cqQuestions, setCqQuestions] = useState<QuizQuestion[]>([]);
   const [savingCreate, setSavingCreate] = useState(false);
   const [createMsg, setCreateMsg] = useState<string | null>(null);
@@ -272,6 +276,8 @@ export default function AssessmentsScreen({
     setEqAttempts(q.attemptsAllowed || 3);
     setEqRevealAnswers(q.revealAnswers !== false);
     setEqDeadline(toDateInputValue(q.deadline));
+    setEqLayoutMode(q.layoutMode === 'one' || q.layoutMode === 'scroll' || q.layoutMode === 'paged' ? q.layoutMode : 'paged');
+    setEqQuestionsPerPage(q.questionsPerPage || 3);
   };
 
   const saveEditQuiz = async () => {
@@ -286,6 +292,8 @@ export default function AssessmentsScreen({
         passPercentage: eqPassPct,
         attemptsAllowed: eqLimitAttempts ? eqAttempts : 0,
         revealAnswers: eqRevealAnswers,
+        layoutMode: eqLayoutMode,
+        questionsPerPage: eqLayoutMode === 'paged' ? eqQuestionsPerPage : 3,
         deadline: toDeadlineISO(eqDeadline) ?? null,
       });
       setQuizzes((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
@@ -327,6 +335,8 @@ export default function AssessmentsScreen({
     setCqLimitAttempts(false);
     setCqAttempts(3);
     setCqReveal(true);
+    setCqLayoutMode('paged');
+    setCqQuestionsPerPage(3);
     setCqDeadline('');
     setCqQuestions([]);
     setCreateMsg(null);
@@ -425,6 +435,8 @@ export default function AssessmentsScreen({
         difficulty: 'medium',
         attemptsAllowed: cqLimitAttempts ? cqAttempts : 0,
         revealAnswers: cqReveal,
+        layoutMode: cqLayoutMode,
+        questionsPerPage: cqLayoutMode === 'paged' ? cqQuestionsPerPage : 3,
         deadline: toDeadlineISO(cqDeadline),
         userRole: currentUser?.role as 'student' | 'teacher' | 'admin',
         createdById: currentUser?.id,
@@ -1455,9 +1467,9 @@ export default function AssessmentsScreen({
                     />
                   ) : null
                 ) : null}
-                {isStaff ? (
+                {(isStaff || (q.quizType === 'student' && q.createdById === currentUser?.id)) && (
                   <OutlineButton label="Edit" onPress={() => openEditQuiz(q)} style={{ flex: 1 }} />
-                ) : null}
+                )}
                 {!isStaff && savedMap[q.id] ? (
                   <View style={{ flex: 1, flexDirection: 'row', gap: 8 }}>
                     {q.quizType === 'student' ? (
@@ -1470,7 +1482,7 @@ export default function AssessmentsScreen({
                     label={attemptsExhausted(q) ? 'Attempts Exceeded' : (q.attemptsUsed ?? 0) > 0 ? 'Retake Quiz' : 'Start Quiz'}
                     disabled={attemptsExhausted(q)}
                     onPress={() => startQuiz(q)}
-                    style={{ flex: 1 }}
+                    style={{ flexGrow: 1, flexBasis: '100%' }}
                   />
                 )}
               </View>
@@ -1518,7 +1530,7 @@ export default function AssessmentsScreen({
             </View>
           )}
         </ScrollView>
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
           {isStaff ? (
             previewQuiz?.quizType === 'teacher' ? (
               <OutlineButton
@@ -1527,11 +1539,11 @@ export default function AssessmentsScreen({
                   if (previewQuiz) openAssignSubject(previewQuiz);
                   setPreviewQuiz(null);
                 }}
-                style={{ flex: 1 }}
+                style={{ flexGrow: 1, flexBasis: 120 }}
               />
             ) : null
           ) : null}
-          {isStaff ? (
+          {(isStaff || (previewQuiz?.quizType === 'student' && previewQuiz.createdById === currentUser?.id)) && (
             previewQuiz ? (
               <OutlineButton
                 label="Delete"
@@ -1539,16 +1551,16 @@ export default function AssessmentsScreen({
                   if (previewQuiz) confirmDeleteQuiz(previewQuiz);
                   setPreviewQuiz(null);
                 }}
-                style={{ flex: 1 }}
+                style={{ flexGrow: 1, flexBasis: 120 }}
                 color={colors.danger}
               />
             ) : null
-          ) : null}
+          )}
           {previewQuiz && canDownloadQuizFor(previewQuiz) ? (
             <OutlineButton
               label="Download"
               onPress={() => downloadQuiz(previewQuiz)}
-              style={{ flex: 1 }}
+              style={{ flexGrow: 1, flexBasis: 120 }}
             />
           ) : null}
           <PrimaryButton
@@ -1570,7 +1582,7 @@ export default function AssessmentsScreen({
                   }
                   setPreviewQuiz(null);
                 }}
-                style={{ flex: 1 }}
+                style={{ flexGrow: 1, flexBasis: 160 }}
               />
         </View>
       </Modal>

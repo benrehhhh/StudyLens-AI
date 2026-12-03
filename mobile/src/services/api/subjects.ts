@@ -157,6 +157,9 @@ export interface SubjectStudent {
   name: string;
   email: string;
   studentId?: string;
+  department?: string;
+  status?: string;
+  avatar?: string | null;
   dateEnrolled?: string;
 }
 

@@ -78,8 +78,6 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
     pageCount,
     currentPage,
     isLastPage,
-    handleLayoutChange,
-    handleQuestionsPerPageChange,
     handleNextQuestion,
     handlePreviousQuestion,
     handleNextPage,
@@ -134,8 +132,6 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
           pageCount={pageCount}
           currentPage={currentPage}
           isLastPage={isLastPage}
-          onLayoutChange={handleLayoutChange}
-          onQuestionsPerPageChange={handleQuestionsPerPageChange}
           onPrevious={handlePreviousQuestion}
           onNext={handleNextQuestion}
           onPreviousPage={handlePreviousPage}

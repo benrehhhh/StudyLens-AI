@@ -385,7 +385,7 @@ export const PrimaryButton: React.FC<{
       {loading ? (
         <ActivityIndicator color={text} size="small" />
       ) : (
-        <Text style={{ color: text, fontSize: sz.fontSize, fontWeight: '700' }}>{label}</Text>
+        <Text style={{ color: text, fontSize: sz.fontSize, fontWeight: '700', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
       )}
     </TouchableOpacity>
   );
@@ -405,7 +405,7 @@ export const OutlineButton: React.FC<{ label: string; onPress?: () => void; disa
       disabled={disabled}
       style={[styles.outlineBtn, { borderColor: colors.border }, disabled && { opacity: 0.5 }, style]}
     >
-      <Text style={{ color: color || colors.foreground, fontSize: 13, fontWeight: '700' }}>{label}</Text>
+      <Text style={{ color: color || colors.foreground, fontSize: 13, fontWeight: '700', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
     </TouchableOpacity>
   );
 };

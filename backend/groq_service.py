@@ -413,6 +413,16 @@ _PROMPT_ACTION_WORDS = {
     "some", "few", "basic", "based",
 }
 
+# Format labels describe *how* questions should be written, not the subject.
+# Leaving them in the topic is what turned "generate 10 identification of
+# database" into the subject "identification database".
+_PROMPT_FORMAT_WORDS = {
+    "identification", "identify", "identifying", "multiple", "choice", "mcq",
+    "true", "false", "tf", "t", "f", "short", "essay", "enumeration", "matching",
+    "fill", "blank", "blanks", "items", "item", "number", "count", "total",
+}
+_PROMPT_ACTION_WORDS |= _PROMPT_FORMAT_WORDS
+
 
 def _prompt_topic(text):
     """Extracts a study subject from a short prompt (e.g. 'make 20 questions
@@ -434,7 +444,7 @@ def _prompt_topic(text):
                 kept.append(cleaned)
             continue
         kept.append(cleaned)
-    while kept and kept[-1].lower() in ("topic", "topics"):
+    while kept and (kept[-1].lower() in ("topic", "topics") or re.fullmatch(r"\d+", kept[-1])):
         kept.pop()
     topic = " ".join(kept).strip()
     if not topic:
@@ -469,7 +479,7 @@ def _is_prompt_like(text_content):
     return not any(mark in text for mark in (".", "!", ";", "\n"))
 
 
-def _expand_prompt_material(text_content):
+def _expand_prompt_material(text_content, topic=None):
     """Expands a prompt-only input (e.g. 'make 20 questions about photosynthesis')
     into a short topic-anchored study scaffold so the offline fallback builders can
     produce varied, non-repetitive output instead of echoing the prompt. Real
@@ -481,13 +491,27 @@ def _expand_prompt_material(text_content):
     """
     if len(_sentences(text_content)) > 1:
         return text_content
-    topic = _prompt_topic(text_content)
+    topic = topic or _prompt_topic(text_content)
     return (
         f"{topic}\n"
         f"Topic: {topic}. Generate study material about this topic using your own knowledge of it.\n"
         f"Key focus areas: core definitions, main concepts, important terminology, key processes, and practical applications related to {topic}.\n"
         f"Cover the essential ideas a student must understand about {topic}."
     )
+
+
+def prompt_material_from_instructions(instructions):
+    """Build a clean topic scaffold for an instructions-only request.
+
+    Both web and mobile may send only a prompt (no attached source material).
+    Keeping this in one public helper prevents the controller from feeding the
+    raw command into the generator, which caused format words like
+    "identification" to become part of the topic.
+    """
+    prompt = (instructions or "").strip()
+    if not prompt:
+        return ""
+    return _expand_prompt_material(prompt)
 
 
 def _build_quiz_fallback(text_content, num_questions, difficulty, context=None):
@@ -1526,8 +1550,12 @@ def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficult
         )
     num_questions = max(1, min(MAX_AI_QUESTIONS, num_questions))
 
-    if _is_prompt_like(text_content):
-        text_content = _expand_prompt_material(text_content)
+    # Parse the raw request before expanding prompt-like text. Expansion replaces
+    # the command with a topic scaffold, which previously dropped explicit counts
+    # (e.g. "10 identification") and made format words part of the subject.
+    raw_text_content = text_content
+    if _is_prompt_like(raw_text_content):
+        text_content = _expand_prompt_material(raw_text_content)
 
     # Explicit per-format counts from the AI Assistant take precedence over prompt
     # text. They are sent only when the user fills at least one count box.
@@ -1540,19 +1568,19 @@ def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficult
             return _randomize_mc_correct_answer(_merge_context_and_new(context, composed, "q"))
 
     # Honor requested question formats. The instruction (Prompt box) is the primary
-    # source; the source text is scanned too for mobile/prompt-only flows, but only when
-    # there is a strong signal (multiple formats or at least one explicit count) so
+    # source; the raw source text is scanned too for mobile/prompt-only flows, but only
+    # when there is a strong signal (multiple formats or at least one explicit count) so
     # ordinary body text that merely contains the word "identification" is not misread.
     ordered_types, type_counts = None, None
     if instructions and instructions.strip():
         ordered_types, type_counts = _parse_quiz_types(instructions)
     if not ordered_types:
-        o, c = _parse_quiz_types(text_content)
+        o, c = _parse_quiz_types(raw_text_content)
         if o and (len(o) >= 2 or (c and any(v is not None and v > 0 for v in c.values()))):
             ordered_types, type_counts = o, c
 
     if ordered_types:
-        overall_count = _extract_overall_count(instructions) or _extract_overall_count(text_content)
+        overall_count = _extract_overall_count(instructions) or _extract_overall_count(raw_text_content)
         plan = _resolve_quiz_plan(ordered_types, type_counts, overall_count)
         if plan:
             composed = _generate_composed_quiz(text_content, plan, difficulty, instructions, context)
@@ -1561,7 +1589,7 @@ def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficult
     # No formats named: the prompt's overall count (e.g. "make 20 questions") sets the
     # total when present. If the prompt has neither a format nor a count, fall back to
     # 5 multiple-choice questions; the AI Assistant UI explains that default.
-    overall_count = _extract_overall_count(instructions) or _extract_overall_count(text_content)
+    overall_count = _extract_overall_count(instructions) or _extract_overall_count(raw_text_content)
     if overall_count is not None:
         if overall_count > MAX_AI_QUESTIONS:
             raise GroqAPIError(

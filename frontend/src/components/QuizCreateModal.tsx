@@ -116,6 +116,8 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
   const [limitAttempts, setLimitAttempts] = useState((quizToEdit?.attemptsAllowed || 0) > 0);
   const [attempts, setAttempts] = useState(quizToEdit?.attemptsAllowed || 3);
   const [revealAnswers, setRevealAnswers] = useState(quizToEdit ? quizToEdit.revealAnswers !== false : true);
+  const [layoutMode, setLayoutMode] = useState(quizToEdit?.layoutMode || "paged");
+  const [questionsPerPage, setQuestionsPerPage] = useState(quizToEdit?.questionsPerPage || 3);
   const [deadline, setDeadline] = useState(toLocalInputValue(quizToEdit?.deadline));
   const [draftQuestions, setDraftQuestions] = useState<CreateDraft[]>(
     (quizToEdit?.questions || []).map((q, i) => {
@@ -340,6 +342,8 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
         difficulty: FIXED_DIFFICULTY,
         attemptsAllowed: limitAttempts ? attempts : 0,
         revealAnswers,
+        layoutMode,
+        questionsPerPage: layoutMode === "paged" ? questionsPerPage : 3,
         deadline: deadline ? new Date(deadline).toISOString() : null,
       };
 
@@ -560,6 +564,46 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
                   placeholder="e.g. Core Concepts"
                   className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                 />
+              </div>
+            </div>
+
+            {/* Row 3c: Quiz Layout / Paging */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-foreground mb-1 text-xs">Quiz Layout</label>
+                <select
+                  value={layoutMode}
+                  onChange={(e) => {
+                    setLayoutMode(e.target.value as "one" | "scroll" | "paged");
+                    markDirty();
+                  }}
+                  className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                >
+                  <option value="paged">Paged (questions split across pages)</option>
+                  <option value="scroll">Scroll (all questions on one page)</option>
+                  <option value="one">One Question at a Time</option>
+                </select>
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Students see questions according to this layout when taking the quiz.
+                </p>
+              </div>
+              <div>
+                <label className="block font-bold text-foreground mb-1 text-xs">Questions Per Page</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={questionsPerPage}
+                  onChange={(e) => {
+                    setQuestionsPerPage(Math.max(1, Math.min(50, Number(e.target.value) || 3)));
+                    markDirty();
+                  }}
+                  disabled={layoutMode !== "paged"}
+                  className={`w-full p-2.5 bg-${layoutMode === "paged" ? "muted/30" : "muted/100"} border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary cursor-${layoutMode === "paged" ? "default" : "not-allowed"}`}
+                />
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Only applies when layout is Paged.
+                </p>
               </div>
             </div>
 

@@ -181,6 +181,12 @@ def create_quiz():
         if not subject or subject.teacher_id != created_by_id:
             return jsonify({"error": "You can only create quizzes in a subject assigned to you.", "code": "FORBIDDEN"}), 403
 
+    try:
+        layout_mode = _validate_layout_mode(data.get("layoutMode"))
+        questions_per_page = _validate_questions_per_page(data.get("questionsPerPage"))
+    except ValueError as e:
+        return jsonify({"error": str(e), "code": "BAD_REQUEST"}), 400
+
     new_quiz = QuizModel(
         quiz_id=generate_id("quiz"),
         teacher_id=created_by_id,
@@ -198,6 +204,8 @@ def create_quiz():
         difficulty=data.get("difficulty") or "medium",
         attempts_allowed=_clamp_attempts(data.get("attemptsAllowed")),
         reveal_answers=_reveal_answers(data.get("revealAnswers")),
+        layout_mode=layout_mode,
+        questions_per_page=questions_per_page,
         deadline=(data.get("deadline") or None),
         created_at=datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
     )
@@ -275,6 +283,13 @@ def update_quiz(quiz_id):
         quiz.attempts_allowed = _clamp_attempts(data.get("attemptsAllowed"))
     if "revealAnswers" in data:
         quiz.reveal_answers = _reveal_answers(data.get("revealAnswers"))
+    try:
+        if "layoutMode" in data:
+            quiz.layout_mode = _validate_layout_mode(data.get("layoutMode"))
+        if "questionsPerPage" in data:
+            quiz.questions_per_page = _validate_questions_per_page(data.get("questionsPerPage"))
+    except ValueError as e:
+        return jsonify({"error": str(e), "code": "BAD_REQUEST"}), 400
     if "deadline" in data:
         quiz.deadline = data.get("deadline") or None
     if "questions" in data:
@@ -627,3 +642,23 @@ def submit_quiz_attempt(quiz_id):
             "error": "Could not submit your assessment. Please try again.",
             "code": "SUBMIT_FAILED",
         }), 500
+
+
+_VALID_LAYOUT_MODES = ("one", "scroll", "paged")
+
+
+def _validate_layout_mode(value):
+    """Coerce and validate the quiz layout mode, defaulting to "paged"."""
+    mode = value or "paged"
+    if mode not in _VALID_LAYOUT_MODES:
+        raise ValueError(f"layoutMode must be one of: {', '.join(_VALID_LAYOUT_MODES)}.")
+    return mode
+
+
+def _validate_questions_per_page(value):
+    """Coerce and validate questions per page, defaulting to 3 and clamping to 1..50."""
+    try:
+        n = int(value) if value is not None else 3
+    except (TypeError, ValueError):
+        raise ValueError("questionsPerPage must be a number between 1 and 50.")
+    return max(1, min(50, n))

@@ -20,6 +20,7 @@ from groq_service import (
     generate_reviewer_with_groq,
     generate_summary_with_groq,
     generation_used_fallback,
+    prompt_material_from_instructions,
     reset_generation_source,
 )
 from lib.ai_content import _ai_content_to_dict
@@ -233,6 +234,12 @@ def generate_ai_resource():
         return rate_err
     mode = data.get("mode", "quiz")
     text_content = data.get("text", "") or data.get("textContent", "")
+    instructions = data.get("instructions", "") or ""
+    if (not text_content or not text_content.strip()) and instructions.strip():
+        # Prompt-only requests are valid for every mode. Build a clean topic
+        # scaffold from the instruction instead of treating the raw command as
+        # pasted source material.
+        text_content = prompt_material_from_instructions(instructions)
 
     if not text_content or not text_content.strip():
         return jsonify({"error": "No source text provided.", "code": "EMPTY_TEXT"}), 400

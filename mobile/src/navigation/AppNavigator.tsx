@@ -35,7 +35,7 @@ import ProfileScreen from '../screens/ProfileScreen';
 import ReportsScreen from '../screens/ReportsScreen';
 import AdminDashboardScreen from '../screens/AdminDashboardScreen';
 import type { RootStackParamList } from './types';
-import { navigationRef, navTo, openSubject, openQuiz, openQuizById, openWeakTopic, openCreateNotes, goBack, currentRoleRef, useRefreshKey } from './navigationRef';
+import { navigationRef, navTo, openSubject, openQuiz, openQuizById, openWeakTopic, goBack, currentRoleRef, useRefreshKey } from './navigationRef';
 import { selectionAsync } from 'expo-haptics';
 import { Platform } from 'react-native';
 
@@ -119,11 +119,10 @@ const lightTap = () => {
 interface ShellProps {
   title: string;
   activeKey: string;
-  onBack?: () => void;
   children: React.ReactNode;
 }
 
-function Shell({ title, activeKey, onBack, children }: ShellProps) {
+function Shell({ title, activeKey, children }: ShellProps) {
   const role = useRole();
   const menuItems = useMenuItems(role);
   // Every screen is rendered inside this Shell, so keying the content on the
@@ -138,7 +137,6 @@ function Shell({ title, activeKey, onBack, children }: ShellProps) {
       onNavigate={navTo}
       onQuickNavigate={navTo}
       title={title}
-      onBack={onBack}
     >
       <React.Fragment key={refreshKey}>{children}</React.Fragment>
     </DashboardLayout>
@@ -172,7 +170,7 @@ function MainRoute() {
 
 function SubjectsRoute() {
   return (
-    <Shell title={PAGE_TITLES.subjects} activeKey="subjects" onBack={() => { goBack(); }}>
+    <Shell title={PAGE_TITLES.subjects} activeKey="subjects">
       <SubjectsScreen onNavigate={navTo} onOpenSubject={openSubject} />
     </Shell>
   );
@@ -184,7 +182,7 @@ function AIRoute({ route, navigation }: any) {
     navigation.setParams({ initialTopic: null, initialMaterial: null, initialMode: null });
   }, [navigation]);
   return (
-    <Shell title={PAGE_TITLES['ai-assistant']} activeKey="ai-assistant" onBack={() => { goBack(); }}>
+    <Shell title={PAGE_TITLES['ai-assistant']} activeKey="ai-assistant">
       <AIStudyAssistantScreen
         onNavigate={navTo}
         initialTopic={initialTopic ?? null}
@@ -198,7 +196,7 @@ function AIRoute({ route, navigation }: any) {
 
 function QuizzesRoute() {
   return (
-    <Shell title={PAGE_TITLES.quiz} activeKey="quiz" onBack={() => { goBack(); }}>
+    <Shell title={PAGE_TITLES.quiz} activeKey="quiz">
       <AssessmentsScreen onNavigate={navTo} />
     </Shell>
   );
@@ -206,7 +204,7 @@ function QuizzesRoute() {
 
 function AdminUsersRoute() {
   return (
-    <Shell title={PAGE_TITLES['admin-users']} activeKey="admin-users" onBack={() => { goBack(); }}>
+    <Shell title={PAGE_TITLES['admin-users']} activeKey="admin-users">
       <AdminDashboardScreen onNavigate={navTo} initialTab="users" />
     </Shell>
   );
@@ -214,7 +212,7 @@ function AdminUsersRoute() {
 
 function AdminLogsRoute() {
   return (
-    <Shell title={PAGE_TITLES['admin-logs']} activeKey="admin-logs" onBack={() => { goBack(); }}>
+    <Shell title={PAGE_TITLES['admin-logs']} activeKey="admin-logs">
       <AdminDashboardScreen onNavigate={navTo} initialTab="logs" />
     </Shell>
   );
@@ -222,7 +220,7 @@ function AdminLogsRoute() {
 
 function AdminSettingsRoute() {
   return (
-    <Shell title={PAGE_TITLES['admin-settings']} activeKey="admin-settings" onBack={() => { goBack(); }}>
+    <Shell title={PAGE_TITLES['admin-settings']} activeKey="admin-settings">
       <AdminDashboardScreen onNavigate={navTo} initialTab="settings" />
     </Shell>
   );
@@ -249,7 +247,7 @@ function SubjectDetailRoute({ route, navigation }: any) {
 function QuizRoute({ route, navigation }: any) {
   const { autoOpenQuizId, hasReturnOrigin } = route.params ?? {};
   return (
-    <Shell title={PAGE_TITLES.quiz} activeKey="quiz" onBack={() => { goBack(); }}>
+    <Shell title={PAGE_TITLES.quiz} activeKey="quiz">
       <AssessmentsScreen
         onNavigate={navTo}
         autoOpenQuizId={autoOpenQuizId ?? null}
@@ -263,15 +261,15 @@ function QuizRoute({ route, navigation }: any) {
 
 function MaterialsRoute() {
   return (
-    <Shell title={PAGE_TITLES.materials} activeKey="materials" onBack={() => { goBack(); }}>
-      <MaterialsScreen onNavigate={navTo} onCreateNotes={openCreateNotes} />
+    <Shell title={PAGE_TITLES.materials} activeKey="materials">
+      <MaterialsScreen onNavigate={navTo} />
     </Shell>
   );
 }
 
 function FlashcardsRoute() {
   return (
-    <Shell title={PAGE_TITLES.flashcards} activeKey="flashcards" onBack={() => { goBack(); }}>
+    <Shell title={PAGE_TITLES.flashcards} activeKey="flashcards">
       <FlashcardsScreen onNavigate={navTo} />
     </Shell>
   );
@@ -280,7 +278,7 @@ function FlashcardsRoute() {
 function AnalyticsRoute() {
   const role = useRole();
   return (
-    <Shell title={PAGE_TITLES.analytics} activeKey="analytics" onBack={() => { goBack(); }}>
+    <Shell title={PAGE_TITLES.analytics} activeKey="analytics">
       {role === 'student' ? (
         <AnalyticsScreen onNavigate={navTo} onOpenWeakTopic={openWeakTopic} />
       ) : (
@@ -292,7 +290,7 @@ function AnalyticsRoute() {
 
 function ReportsRoute() {
   return (
-    <Shell title={PAGE_TITLES.reports} activeKey="reports" onBack={() => { goBack(); }}>
+    <Shell title={PAGE_TITLES.reports} activeKey="reports">
       <ReportsScreen onNavigate={navTo} />
     </Shell>
   );
@@ -300,7 +298,7 @@ function ReportsRoute() {
 
 function AnnouncementsRoute() {
   return (
-    <Shell title={PAGE_TITLES.announcements} activeKey="announcements" onBack={() => { goBack(); }}>
+    <Shell title={PAGE_TITLES.announcements} activeKey="announcements">
       <AnnouncementsScreen onNavigate={navTo} />
     </Shell>
   );
@@ -308,7 +306,7 @@ function AnnouncementsRoute() {
 
 function NotificationsRoute() {
   return (
-    <Shell title={PAGE_TITLES.notifications} activeKey="notifications" onBack={() => { goBack(); }}>
+    <Shell title={PAGE_TITLES.notifications} activeKey="notifications">
       <NotificationsScreen onNavigate={navTo} onOpenQuiz={openQuizById} />
     </Shell>
   );
@@ -316,7 +314,7 @@ function NotificationsRoute() {
 
 function ProfileRoute() {
   return (
-    <Shell title={PAGE_TITLES.profile} activeKey="profile" onBack={() => { goBack(); }}>
+    <Shell title={PAGE_TITLES.profile} activeKey="profile">
       <ProfileScreen onNavigate={navTo} />
     </Shell>
   );

@@ -225,6 +225,28 @@ export const fetchMaterialFileBase64 = async (materialId: string): Promise<strin
   return uint8ToBase64(new Uint8Array(buffer));
 };
 
+// Download the original uploaded material file as raw bytes via the
+// authenticated /api/materials/:id/download endpoint (never a raw fileUrl).
+export const fetchMaterialFileBytes = async (materialId: string): Promise<Uint8Array> => {
+  const res = await fetch(`${getApiBaseUrl()}/materials/${encodeURIComponent(materialId)}/download`, {
+    method: 'GET',
+    headers: buildHeaders(),
+  });
+  if (handleUnauthorized(res)) throw new Error('Your session has expired. Please sign in again.');
+  if (!res.ok) {
+    let msg = 'Could not download the file.';
+    try {
+      const body = await res.json().catch(() => null);
+      if (body && typeof body.error === 'string') msg = body.error;
+    } catch {
+      /* ignore non-JSON error */
+    }
+    throw new Error(msg);
+  }
+  const buffer = await res.arrayBuffer();
+  return new Uint8Array(buffer);
+};
+
 
 export const updateQuiz = (quizId: string, patch: Record<string, unknown>): Promise<Quiz> =>
   mutateJSON(`/quizzes/${encodeURIComponent(quizId)}`, 'PUT', patch);
@@ -242,6 +264,8 @@ export interface CreateQuizInput {
   difficulty?: DifficultyLevel;
   attemptsAllowed?: number;
   revealAnswers?: boolean;
+  layoutMode?: 'one' | 'scroll' | 'paged';
+  questionsPerPage?: number;
   topicTag?: string;
   deadline?: string | null;
   userRole?: UserRole;

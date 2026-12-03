@@ -22,8 +22,6 @@ interface ActiveQuizViewProps {
   pageCount: number;
   currentPage: number;
   isLastPage: boolean;
-  onLayoutChange: (mode: QuizLayoutMode) => void;
-  onQuestionsPerPageChange: (perPage: number) => void;
   onPrevious: () => void;
   onNext: () => void;
   onPreviousPage: () => void;
@@ -166,12 +164,6 @@ function QuestionCard({
   );
 }
 
-const LAYOUT_OPTIONS: { mode: QuizLayoutMode; label: string }[] = [
-  { mode: "single", label: "One" },
-  { mode: "scroll", label: "Scroll" },
-  { mode: "paged", label: "Pages" },
-];
-
 export function ActiveQuizView({
   activeQuiz,
   currentQIndex,
@@ -187,8 +179,6 @@ export function ActiveQuizView({
   pageCount,
   currentPage,
   isLastPage,
-  onLayoutChange,
-  onQuestionsPerPageChange,
   onPrevious,
   onNext,
   onPreviousPage,
@@ -262,45 +252,9 @@ export function ActiveQuizView({
           <h2 className="text-lg font-bold mt-1 text-foreground">{activeQuiz.title}</h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1 p-1 bg-muted rounded-xl">
-            {LAYOUT_OPTIONS.map(({ mode, label }) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => onLayoutChange(mode)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                  quizLayout === mode
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {quizLayout === "paged" && (
-            <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground font-semibold">
-              Per page
-              <select
-                value={questionsPerPage}
-                onChange={(e) => onQuestionsPerPageChange(Number(e.target.value))}
-                className="px-2 py-1 rounded-lg border border-border bg-card text-foreground text-[11px] font-bold cursor-pointer"
-              >
-                {[1, 2, 3, 5, 10].map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          <div className="flex items-center space-x-2 px-3.5 py-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-xl font-mono text-base font-bold border border-amber-500/30">
-            <Clock className="w-4 h-4 text-amber-500" />
-            <span>{formatTime(timeLeft)}</span>
-          </div>
+        <div className="flex items-center space-x-2 px-3.5 py-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-xl font-mono text-base font-bold border border-amber-500/30">
+          <Clock className="w-4 h-4 text-amber-500" />
+          <span>{formatTime(timeLeft)}</span>
         </div>
       </div>
 

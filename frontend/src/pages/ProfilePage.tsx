@@ -716,33 +716,35 @@ export const ProfilePage: React.FC = () => {
         )}
       </div>
 
-      {/* Account Stats */}
-      <div className="bg-card border border-border rounded-2xl p-6 space-y-4 shadow-sm">
-        <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-          <PieChart className="w-4 h-4 text-indigo-500" />
-          {t("Account Stats", language)}
-        </h3>
-        <div className="overflow-x-auto pb-2">
-          <div className="flex flex-nowrap gap-3 min-w-full">
-            <div className="p-3 rounded-xl bg-muted/50 border border-border text-center min-w-[120px] flex flex-col justify-between">
-              <p className="text-[10px] sm:text-xs font-bold text-muted-foreground uppercase tracking-wider truncate">{t("Quizzes Taken", language)}</p>
-              <p className="text-xl sm:text-2xl font-black text-foreground mt-1 leading-none">{stats.quizzesTaken}</p>
-            </div>
-            <div className="p-3 rounded-xl bg-muted/50 border border-border text-center min-w-[120px] flex flex-col justify-between">
-              <p className="text-[10px] sm:text-xs font-bold text-muted-foreground uppercase tracking-wider truncate">{t("Flashcards Created", language)}</p>
-              <p className="text-xl sm:text-2xl font-black text-foreground mt-1 leading-none">{stats.flashcardsCreated}</p>
-            </div>
-            <div className="p-3 rounded-xl bg-muted/50 border border-border text-center min-w-[120px] flex flex-col justify-between">
-              <p className="text-[10px] sm:text-xs font-bold text-muted-foreground uppercase tracking-wider truncate">{t("Study Hours", language)}</p>
-              <p className="text-xl sm:text-2xl font-black text-foreground mt-1 leading-none">{stats.studyHours}</p>
-            </div>
-            <div className="p-3 rounded-xl bg-muted/50 border border-border text-center min-w-[120px] flex flex-col justify-between">
-              <p className="text-[10px] sm:text-xs font-bold text-muted-foreground uppercase tracking-wider truncate">{t("Materials Uploaded", language)}</p>
-              <p className="text-xl sm:text-2xl font-black text-foreground mt-1 leading-none">{stats.materialsUploaded}</p>
+      {/* Account Stats — admins have system analytics instead. */}
+      {currentUser.role !== "admin" && (
+        <div className="bg-card border border-border rounded-2xl p-6 space-y-4 shadow-sm">
+          <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+            <PieChart className="w-4 h-4 text-indigo-500" />
+            {t("Account Stats", language)}
+          </h3>
+          <div className="overflow-x-auto pb-2">
+            <div className="flex flex-nowrap gap-3 min-w-full">
+              <div className="p-3 rounded-xl bg-muted/50 border border-border text-center min-w-[120px] flex flex-col justify-between">
+                <p className="text-[10px] sm:text-xs font-bold text-muted-foreground uppercase tracking-wider truncate">{t("Quizzes Taken", language)}</p>
+                <p className="text-xl sm:text-2xl font-black text-foreground mt-1 leading-none">{stats.quizzesTaken}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-muted/50 border border-border text-center min-w-[120px] flex flex-col justify-between">
+                <p className="text-[10px] sm:text-xs font-bold text-muted-foreground uppercase tracking-wider truncate">{t("Flashcards Created", language)}</p>
+                <p className="text-xl sm:text-2xl font-black text-foreground mt-1 leading-none">{stats.flashcardsCreated}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-muted/50 border border-border text-center min-w-[120px] flex flex-col justify-between">
+                <p className="text-[10px] sm:text-xs font-bold text-muted-foreground uppercase tracking-wider truncate">{t("Study Hours", language)}</p>
+                <p className="text-xl sm:text-2xl font-black text-foreground mt-1 leading-none">{stats.studyHours}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-muted/50 border border-border text-center min-w-[120px] flex flex-col justify-between">
+                <p className="text-[10px] sm:text-xs font-bold text-muted-foreground uppercase tracking-wider truncate">{t("Materials Uploaded", language)}</p>
+                <p className="text-xl sm:text-2xl font-black text-foreground mt-1 leading-none">{stats.materialsUploaded}</p>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       <input
         ref={fileInputRef}

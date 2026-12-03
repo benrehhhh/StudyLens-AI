@@ -106,6 +106,8 @@ class QuizModel(db.Model):
     difficulty = db.Column(db.String(32), default="medium")
     attempts_allowed = db.Column(db.Integer, default=0)
     reveal_answers = db.Column(db.Boolean, default=True)
+    layout_mode = db.Column(db.String(16), default="paged")
+    questions_per_page = db.Column(db.Integer, default=3)
     deadline = db.Column(db.String(64), nullable=True)
     created_at = db.Column(db.String(64), nullable=False)
 
@@ -134,6 +136,8 @@ class QuizModel(db.Model):
             "difficulty": self.difficulty,
             "attemptsAllowed": self.attempts_allowed or 0,
             "revealAnswers": True if self.reveal_answers is None else bool(self.reveal_answers),
+            "layoutMode": self.layout_mode or "paged",
+            "questionsPerPage": self.questions_per_page or 3,
             "deadline": self.deadline or "",
             "createdAt": self.created_at or ""
         }

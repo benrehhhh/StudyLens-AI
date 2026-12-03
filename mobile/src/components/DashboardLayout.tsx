@@ -18,7 +18,6 @@ import {
   Bell,
   LogOut,
   ChevronRight,
-  ChevronLeft,
   Sun,
   Moon,
 } from 'lucide-react-native';
@@ -44,11 +43,10 @@ interface DashboardLayoutProps {
   onNavigate: (key: string) => void;
   onQuickNavigate?: (key: string) => void;
   title: string;
-  onBack?: () => void;
   children: React.ReactNode;
 }
 
-export default function DashboardLayout({ menuItems, activeKey, onNavigate, onQuickNavigate, title, onBack, children }: DashboardLayoutProps) {
+export default function DashboardLayout({ menuItems, activeKey, onNavigate, onQuickNavigate, title, children }: DashboardLayoutProps) {
   const { colors, isDark, toggleTheme } = useTheme();
   const { currentUser, logout } = useAuth();
   const { unreadCount } = useAnnouncements();
@@ -121,15 +119,9 @@ export default function DashboardLayout({ menuItems, activeKey, onNavigate, onQu
       {/* Topbar */}
       <View style={[styles.topbar, { backgroundColor: colors.topbarBg, borderBottomColor: colors.border, paddingTop: insets.top, height: 56 + insets.top }]}>
         <View style={styles.topbarLeft}>
-          {onBack ? (
-            <TouchableOpacity onPress={onBack} style={styles.iconBtn}>
-              <ChevronLeft size={24} color={colors.foreground} />
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity onPress={openDrawer} style={styles.iconBtn}>
-              <Menu size={22} color={colors.foreground} />
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity onPress={openDrawer} style={styles.iconBtn} accessibilityLabel="Open navigation">
+            <Menu size={22} color={colors.foreground} />
+          </TouchableOpacity>
           <Text style={[styles.topbarTitle, { color: colors.foreground }]} numberOfLines={1}>{displayTitle}</Text>
         </View>
         <View style={styles.topbarRight}>
@@ -213,7 +205,12 @@ export default function DashboardLayout({ menuItems, activeKey, onNavigate, onQu
 
               {/* User + Logout */}
               <View style={[styles.userBox, { borderTopColor: colors.border, paddingBottom: 14 + insets.bottom }]}>
-                <View style={styles.userRow}>
+                <TouchableOpacity
+                  onPress={() => handleNavigate('profile')}
+                  style={[styles.userRow, activeKey === 'profile' && { backgroundColor: colors.navActiveBg, borderRadius: 10, padding: 8 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open profile"
+                >
                   <View style={[styles.avatarSm, { backgroundColor: colors.primary }]}>
                     {avatarUri ? (
                       <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
@@ -225,7 +222,8 @@ export default function DashboardLayout({ menuItems, activeKey, onNavigate, onQu
                     <Text style={[styles.userName, { color: colors.foreground }]} numberOfLines={1}>{currentUser?.name}</Text>
                     <Text style={{ color: colors.mutedForeground, fontSize: 10 }} numberOfLines={1}>{currentUser?.email}</Text>
                   </View>
-                </View>
+                  <ChevronRight size={15} color={colors.mutedForeground} />
+                </TouchableOpacity>
                 <TouchableOpacity
                   onPress={logout}
                   style={[styles.logoutBtn, { borderColor: colors.border }]}
