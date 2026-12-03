@@ -292,26 +292,27 @@ export function EditQuizModal({
               <option value="scroll">Scroll (all questions on one page)</option>
               <option value="one">One Question at a Time</option>
             </select>
-            <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block font-bold text-foreground mb-1 text-xs">Questions Per Page</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={50}
-                  value={editQuestionsPerPage}
-                  onChange={(e) => {
-                    setEditQuestionsPerPage(Math.max(1, Math.min(50, Number(e.target.value) || DEFAULT_QUESTIONS_PER_PAGE)));
-                    markEditDirty();
-                  }}
-                  disabled={editLayoutMode !== "paged"}
-                  className={`w-full p-2.5 bg-${editLayoutMode === "paged" ? "muted/30" : "muted/100"} border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary cursor-${editLayoutMode === "paged" ? "default" : "not-allowed"}`}
-                />
+            {editLayoutMode === "paged" && (
+              <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-foreground mb-1 text-xs">Questions Per Page</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={editQuestionsPerPage}
+                    onChange={(e) => {
+                      setEditQuestionsPerPage(Math.max(1, Math.min(50, Number(e.target.value) || DEFAULT_QUESTIONS_PER_PAGE)));
+                      markEditDirty();
+                    }}
+                    className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  />
+                </div>
+                <p className="text-[11px] text-muted-foreground mt-1 self-start sm:self-baseline">
+                  Only applies when layout is Paged. Defaults to {DEFAULT_QUESTIONS_PER_PAGE}.
+                </p>
               </div>
-              <p className="text-[11px] text-muted-foreground mt-1 self-start sm:self-baseline">
-                Only applies when layout is Paged. Defaults to {DEFAULT_QUESTIONS_PER_PAGE}.
-              </p>
-            </div>
+            )}
           </div>
 
           </div>
