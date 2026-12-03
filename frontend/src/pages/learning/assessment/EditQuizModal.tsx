@@ -318,7 +318,7 @@ export function EditQuizModal({
           </div>
 
           {/* Questions List Editor */}
-          <div className="space-y-3 pt-3 lg:pt-0 border-t border-border lg:border-t-0 lg:bg-muted/20 lg:border lg:border-border lg:rounded-2xl lg:p-4">
+          <div className="space-y-4 lg:bg-muted/20 lg:border lg:border-border lg:rounded-2xl lg:p-4">
             <div className="flex items-center justify-between">
               <h4 className="font-bold text-foreground text-xs flex items-center gap-1.5">
                 <CheckSquare className="w-4 h-4 text-primary" />
