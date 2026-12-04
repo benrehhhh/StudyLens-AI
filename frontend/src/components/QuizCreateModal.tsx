@@ -4,7 +4,7 @@ import { authFetch } from "../utils/authFetch";
 import { useToast } from "../context/ToastContext";
 import type { Quiz, QuizQuestion, Subject, DifficultyLevel, BloomsTaxonomy } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { resolveOptionIndex, resolveTrueFalseIndex } from "../pages/learning/assessment/assessmentUtils";
+import { DEFAULT_QUESTIONS_PER_PAGE, resolveOptionIndex, resolveTrueFalseIndex } from "../pages/learning/assessment/assessmentUtils";
 
 const FIXED_PASS_PERCENTAGE = 75;
 const FIXED_DIFFICULTY: DifficultyLevel = "medium";
@@ -117,7 +117,7 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
   const [attempts, setAttempts] = useState(quizToEdit?.attemptsAllowed || 3);
   const [revealAnswers, setRevealAnswers] = useState(quizToEdit ? quizToEdit.revealAnswers !== false : true);
   const [layoutMode, setLayoutMode] = useState(quizToEdit?.layoutMode || "paged");
-  const [questionsPerPage, setQuestionsPerPage] = useState(quizToEdit?.questionsPerPage || 3);
+  const [questionsPerPage, setQuestionsPerPage] = useState(quizToEdit?.questionsPerPage || DEFAULT_QUESTIONS_PER_PAGE);
   const [deadline, setDeadline] = useState(toLocalInputValue(quizToEdit?.deadline));
   const [draftQuestions, setDraftQuestions] = useState<CreateDraft[]>(
     (quizToEdit?.questions || []).map((q, i) => {
@@ -343,7 +343,7 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
         attemptsAllowed: limitAttempts ? attempts : 0,
         revealAnswers,
         layoutMode,
-        questionsPerPage: layoutMode === "paged" ? questionsPerPage : 3,
+        questionsPerPage: layoutMode === "paged" ? questionsPerPage : DEFAULT_QUESTIONS_PER_PAGE,
         deadline: deadline ? new Date(deadline).toISOString() : null,
       };
 
@@ -568,43 +568,44 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
             </div>
 
             {/* Row 3c: Quiz Layout / Paging */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block font-bold text-foreground mb-1 text-xs">Quiz Layout</label>
-                <select
-                  value={layoutMode}
-                  onChange={(e) => {
-                    setLayoutMode(e.target.value as "one" | "scroll" | "paged");
-                    markDirty();
-                  }}
-                  className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                >
-                  <option value="paged">Paged (questions split across pages)</option>
-                  <option value="scroll">Scroll (all questions on one page)</option>
-                  <option value="one">One Question at a Time</option>
-                </select>
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  Students see questions according to this layout when taking the quiz.
-                </p>
-              </div>
-              <div>
-                <label className="block font-bold text-foreground mb-1 text-xs">Questions Per Page</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={50}
-                  value={questionsPerPage}
-                  onChange={(e) => {
-                    setQuestionsPerPage(Math.max(1, Math.min(50, Number(e.target.value) || 3)));
-                    markDirty();
-                  }}
-                  disabled={layoutMode !== "paged"}
-                  className={`w-full p-2.5 bg-${layoutMode === "paged" ? "muted/30" : "muted/100"} border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary cursor-${layoutMode === "paged" ? "default" : "not-allowed"}`}
-                />
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  Only applies when layout is Paged.
-                </p>
-              </div>
+            <div>
+              <label className="block font-bold text-foreground mb-1 text-xs">Quiz Layout</label>
+              <select
+                value={layoutMode}
+                onChange={(e) => {
+                  setLayoutMode(e.target.value as "one" | "scroll" | "paged");
+                  markDirty();
+                }}
+                className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="paged">Paged (questions split across pages)</option>
+                <option value="scroll">Scroll (all questions on one page)</option>
+                <option value="one">One Question at a Time</option>
+              </select>
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Students see questions according to this layout when taking the quiz.
+              </p>
+              {layoutMode === "paged" && (
+                <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-foreground mb-1 text-xs">Questions Per Page</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={questionsPerPage}
+                      onChange={(e) => {
+                        setQuestionsPerPage(Math.max(1, Math.min(50, Number(e.target.value) || DEFAULT_QUESTIONS_PER_PAGE)));
+                        markDirty();
+                      }}
+                      className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                    />
+                  </div>
+                  <p className="text-[11px] text-muted-foreground mt-1 self-start sm:self-baseline">
+                    Only applies when layout is Paged. Defaults to {DEFAULT_QUESTIONS_PER_PAGE}.
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Row 3b: Attempt Limit (teacher/course quizzes only) */}
