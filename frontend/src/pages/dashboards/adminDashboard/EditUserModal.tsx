@@ -5,8 +5,10 @@ import type { UserRole } from "../../../types";
 interface EditUserModalProps {
   open: boolean;
   onClose: () => void;
-  editUserName: string;
-  setEditUserName: (value: string) => void;
+  editUserFirstName: string;
+  setEditUserFirstName: (value: string) => void;
+  editUserLastName: string;
+  setEditUserLastName: (value: string) => void;
   editUserRole: UserRole;
   setEditUserRole: (value: UserRole) => void;
   editUserDept: string;
@@ -19,8 +21,10 @@ interface EditUserModalProps {
 export const EditUserModal: React.FC<EditUserModalProps> = ({
   open,
   onClose,
-  editUserName,
-  setEditUserName,
+  editUserFirstName,
+  setEditUserFirstName,
+  editUserLastName,
+  setEditUserLastName,
   editUserRole,
   setEditUserRole,
   editUserDept,
@@ -51,12 +55,23 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
 
         <form onSubmit={onSubmit} className="space-y-3 text-xs">
           <div>
-            <label className="block font-bold mb-1">Full Name</label>
+            <label className="block font-bold mb-1">First Name</label>
             <input
               type="text"
               required
-              value={editUserName}
-              onChange={(e) => setEditUserName(e.target.value)}
+              value={editUserFirstName}
+              onChange={(e) => setEditUserFirstName(e.target.value)}
+              className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-foreground font-medium"
+            />
+          </div>
+
+          <div>
+            <label className="block font-bold mb-1">Last Name</label>
+            <input
+              type="text"
+              required
+              value={editUserLastName}
+              onChange={(e) => setEditUserLastName(e.target.value)}
               className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-foreground font-medium"
             />
           </div>

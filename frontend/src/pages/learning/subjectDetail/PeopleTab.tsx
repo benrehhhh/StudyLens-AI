@@ -38,13 +38,15 @@ export function PeopleTab({
     setSelectedUser({
       id: s.id,
       name: s.name,
-      email: s.email,
+      email: s.email ?? "Hidden",
       role: "student",
       studentId: s.studentId || undefined,
       department: s.department,
       avatar: s.avatar,
     });
   };
+
+  const emailHidden = currentUser?.role === "student";
 
   const openTeacher = () => {
     setSelectedUser({
@@ -148,11 +150,14 @@ export function PeopleTab({
                         <span>{s.name}</span>
                       </span>
                     </td>
-                    <td className="py-2.5 pr-4 font-mono text-muted-foreground">{s.studentId || "â€”"}</td>
+                    <td className="py-2.5 pr-4 font-mono text-muted-foreground">{s.studentId || "—"}</td>
                     <td className="py-2.5 text-muted-foreground">
-                      <span className="flex items-center space-x-1">
+                      <span
+                        className="flex items-center space-x-1"
+                        title={emailHidden ? "Email addresses are hidden for student accounts." : undefined}
+                      >
                         <Mail className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{s.email || "â€”"}</span>
+                        <span className="truncate">{emailHidden ? "Hidden" : s.email || "—"}</span>
                       </span>
                     </td>
                   </tr>

@@ -56,7 +56,7 @@ export function ResolveFlagModal({
         <div className="p-3 bg-muted/40 border border-border rounded-xl space-y-0.5">
           <p className="text-xs font-bold text-foreground">
             {flag.category}
-            {flag.note ? ` â€” "${flag.note}"` : ""}
+            {flag.note ? ` — "${flag.note}"` : ""}
           </p>
           <p className="text-[10px] text-muted-foreground">
             Flagged by {flag.flaggedByName || "Admin"} on {new Date(flag.createdAt).toLocaleString()}

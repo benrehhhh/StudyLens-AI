@@ -7,6 +7,7 @@ import { avatarUrl } from "../utils/avatar";
 import { RelativeTime } from "../utils/time";
 import { actionLabel } from "../utils/activity";
 import { checkPasswordStrength } from "../utils/password";
+import { splitFullName, joinFullName } from "../utils/name";
 import { PasswordRequirements } from "../components/PasswordRequirements";
 import type { User as UserType, ActivityLog } from "../types";
 
@@ -14,6 +15,8 @@ const translations: Record<string, Record<string, string>> = {
   en: {
     "Account Details": "Account Details",
     "Full Name": "Full Name",
+    "First Name": "First Name",
+    "Last Name": "Last Name",
     "Department / Faculty (Read-only)": "Department / Faculty (Read-only)",
     "Email Address": "Email Address",
     "User Role": "User Role",
@@ -50,7 +53,8 @@ const translations: Record<string, Record<string, string>> = {
     "Save Edit": "Save Edit",
     "Save Changes": "Save Changes",
     "Profile updated successfully!": "Profile updated successfully!",
-    "Full name is required.": "Full name is required.",
+    "First name is required.": "First name is required.",
+    "Last name is required.": "Last name is required.",
     "Please enter a valid email address.": "Please enter a valid email address.",
     "Just now": "Just now",
     "Earlier today": "Earlier today",
@@ -58,6 +62,8 @@ const translations: Record<string, Record<string, string>> = {
   fil: {
     "Account Details": "Mga Detalye ng Kuwenta",
     "Full Name": "Pangalang Buo",
+    "First Name": "Pangalan",
+    "Last Name": "Apelyido",
     "Department / Faculty (Read-only)": "Departamento / Kolehiya (Read-only)",
     "Email Address": "Email na Adres",
     "User Role": "Katungkulan ng Usuario",
@@ -94,7 +100,8 @@ const translations: Record<string, Record<string, string>> = {
     "Save Edit": "I-save ang Edit",
     "Save Changes": "I-save ang mga Pagbabago",
     "Profile updated successfully!": "Profile na-update nang maayos!",
-    "Full name is required.": "Kinakailangan ang pangalang buo.",
+    "First name is required.": "Kinakailangan ang pangalan.",
+    "Last name is required.": "Kinakailangan ang apelyido.",
     "Please enter a valid email address.": "Maaari pong pumili ng tunay na email na adres.",
     "Just now": "Nang kahapon",
     "Earlier today": "Nang mas maaga ngayon",
@@ -153,7 +160,8 @@ export const ProfilePage: React.FC = () => {
   const { showToast } = useToast();
 
   const [isEditing, setIsEditing] = useState(false);
-  const [name, setName] = useState(currentUser?.name || "");
+  const [firstName, setFirstName] = useState(() => splitFullName(currentUser?.name).firstName);
+  const [lastName, setLastName] = useState(() => splitFullName(currentUser?.name).lastName);
   const [email, setEmail] = useState((currentUser?.email || "").trim());
 
   // Password state
@@ -318,20 +326,28 @@ export const ProfilePage: React.FC = () => {
   };
 
   const startEditing = () => {
-    setName(currentUser.name);
+    const parts = splitFullName(currentUser.name);
+    setFirstName(parts.firstName);
+    setLastName(parts.lastName);
     setEmail(currentUser.email.trim());
     setIsEditing(true);
   };
 
   const cancelEditing = () => {
-    setName(currentUser.name);
+    const parts = splitFullName(currentUser.name);
+    setFirstName(parts.firstName);
+    setLastName(parts.lastName);
     setEmail(currentUser.email.trim());
     setIsEditing(false);
   };
 
   const performSave = async () => {
-    if (!name.trim()) {
-      showToast("Full name is required.", "error");
+    if (!firstName.trim()) {
+      showToast("First name is required.", "error");
+      return;
+    }
+    if (!lastName.trim()) {
+      showToast("Last name is required.", "error");
       return;
     }
     if (!email.trim() || !email.includes("@")) {
@@ -341,7 +357,7 @@ export const ProfilePage: React.FC = () => {
     const nextEmail = email.trim();
     const updated: UserType = {
       ...currentUser,
-      name: name.trim() || currentUser.name,
+      name: joinFullName(firstName, lastName),
       email: nextEmail,
     };
     try {
@@ -527,13 +543,27 @@ export const ProfilePage: React.FC = () => {
             <form onSubmit={handleSave} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1">
-                  {t("Full Name", language)}
+                  {t("First Name", language)}
                 </label>
                 <input
                   type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  autoComplete="name"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  autoComplete="given-name"
+                  required
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm font-medium focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1">
+                  {t("Last Name", language)}
+                </label>
+                <input
+                  type="text"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  autoComplete="family-name"
                   required
                   className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm font-medium focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
                 />

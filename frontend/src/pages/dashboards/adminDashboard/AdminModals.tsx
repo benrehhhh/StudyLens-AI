@@ -23,8 +23,10 @@ export type AdminModalsPage = Pick<
   | "setNewUserDept"
   | "editingUser"
   | "setEditingUser"
-  | "editUserName"
-  | "setEditUserName"
+  | "editUserFirstName"
+  | "setEditUserFirstName"
+  | "editUserLastName"
+  | "setEditUserLastName"
   | "editUserRole"
   | "setEditUserRole"
   | "editUserDept"
@@ -136,8 +138,10 @@ export const AdminModals: React.FC<AdminModalsProps> = ({
     setShowConfirmPassword,
     editingUser,
     setEditingUser,
-    editUserName,
-    setEditUserName,
+    editUserFirstName,
+    setEditUserFirstName,
+    editUserLastName,
+    setEditUserLastName,
     editUserRole,
     setEditUserRole,
     editUserDept,
@@ -235,9 +239,10 @@ export const AdminModals: React.FC<AdminModalsProps> = ({
         <EditUserModal
           open={!!editingUser}
           onClose={() => setEditingUser(null)}
-          editingUser={editingUser}
-          editUserName={editUserName}
-          setEditUserName={setEditUserName}
+          editUserFirstName={editUserFirstName}
+          setEditUserFirstName={setEditUserFirstName}
+          editUserLastName={editUserLastName}
+          setEditUserLastName={setEditUserLastName}
           editUserRole={editUserRole}
           setEditUserRole={setEditUserRole}
           editUserDept={editUserDept}

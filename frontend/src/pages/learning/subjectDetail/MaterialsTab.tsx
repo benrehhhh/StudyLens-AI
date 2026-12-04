@@ -184,7 +184,7 @@ export function MaterialsTab({
                           {pendingFlag ? (
                             <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 leading-snug">
                               Pending review Â· {pendingFlag.category}
-                              {pendingFlag.note ? ` â€” "${pendingFlag.note}"` : ""}
+                              {pendingFlag.note ? ` — "${pendingFlag.note}"` : ""}
                             </p>
                           ) : (
                             <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 leading-snug">

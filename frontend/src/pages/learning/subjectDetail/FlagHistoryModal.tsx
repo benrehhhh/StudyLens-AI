@@ -62,7 +62,7 @@ export function FlagHistoryModal({ open, onClose, material, flags }: FlagHistory
                 {flag.status === "resolved" && (
                   <div className="pt-2 border-t border-border space-y-1">
                     <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                      Resolved by: {flag.resolvedByName || flag.resolvedById || "â€”"}
+                      Resolved by: {flag.resolvedByName || flag.resolvedById || "—"}
                     </p>
                     {flag.resolutionNote && (
                       <p className="text-[11px] text-muted-foreground">Resolution note: "{flag.resolutionNote}"</p>

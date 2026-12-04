@@ -96,7 +96,7 @@ export function AssignStudentsModal({
                   </div>
                 </div>
                 <span className="text-[10px] font-mono font-bold text-muted-foreground bg-muted px-2 py-1 rounded-lg shrink-0">
-                  {s.studentId || "â€”"}
+                  {s.studentId || "—"}
                 </span>
               </label>
             ))

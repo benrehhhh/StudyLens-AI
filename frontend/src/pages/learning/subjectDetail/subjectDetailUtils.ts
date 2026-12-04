@@ -5,7 +5,7 @@ export { avatarUrl } from "../../../utils/avatar";
 export interface EnrolledStudent {
   id: string;
   name: string;
-  email: string;
+  email?: string;
   avatar?: string | null;
   studentId: string;
   dateEnrolled: string;

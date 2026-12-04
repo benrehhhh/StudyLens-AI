@@ -5,6 +5,7 @@ import { useAnnouncements, type AnnouncementItem } from "../../../context/Announ
 import { useToast } from "../../../context/ToastContext";
 import { authFetch } from "../../../utils/authFetch";
 import { checkPasswordStrength } from "../../../utils/password";
+import { splitFullName, joinFullName } from "../../../utils/name";
 import type { User, ActivityLog, UserRole, Subject } from "../../../types";
 import {
   LOG_PAGE_SIZE,
@@ -88,7 +89,8 @@ export function useAdminDashboard(defaultTab: "overview" | "logs" | "users" | "a
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const [editingUser, setEditingUser] = useState<User | null>(null);
-  const [editUserName, setEditUserName] = useState("");
+  const [editUserFirstName, setEditUserFirstName] = useState("");
+  const [editUserLastName, setEditUserLastName] = useState("");
   const [editUserRole, setEditUserRole] = useState<UserRole>("student");
   const [editUserDept, setEditUserDept] = useState("");
   const [editUserStatus, setEditUserStatus] = useState<"active" | "suspended">("active");
@@ -266,8 +268,10 @@ export function useAdminDashboard(defaultTab: "overview" | "logs" | "users" | "a
   ]);
 
   const handleOpenEditUser = useCallback((user: User) => {
+    const parts = splitFullName(user.name);
     setEditingUser(user);
-    setEditUserName(user.name);
+    setEditUserFirstName(parts.firstName);
+    setEditUserLastName(parts.lastName);
     setEditUserRole(user.role);
     setEditUserDept(user.department || "General");
     setEditUserStatus(user.status || "active");
@@ -282,7 +286,7 @@ export function useAdminDashboard(defaultTab: "overview" | "logs" | "users" | "a
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: editUserName,
+          name: joinFullName(editUserFirstName, editUserLastName),
           role: editUserRole,
           department: editUserDept,
           status: editUserStatus,
@@ -299,7 +303,7 @@ export function useAdminDashboard(defaultTab: "overview" | "logs" | "users" | "a
       console.error("Save user edit failed:", err);
       showToast("Could not update the user account. Please try again.", "error");
     }
-  }, [editingUser, editUserName, editUserRole, editUserDept, editUserStatus, fetchLogs, showToast]);
+  }, [editingUser, editUserFirstName, editUserLastName, editUserRole, editUserDept, editUserStatus, fetchLogs, showToast]);
 
   const handleToggleUserStatus = useCallback(async (user: User) => {
     const nextStatus = user.status === "suspended" ? "active" : "suspended";
@@ -837,8 +841,10 @@ export function useAdminDashboard(defaultTab: "overview" | "logs" | "users" | "a
     setShowConfirmPassword,
     editingUser,
     setEditingUser,
-    editUserName,
-    setEditUserName,
+    editUserFirstName,
+    setEditUserFirstName,
+    editUserLastName,
+    setEditUserLastName,
     editUserRole,
     setEditUserRole,
     editUserDept,

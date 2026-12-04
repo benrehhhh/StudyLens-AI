@@ -11,6 +11,7 @@ import { Card, Badge, Field, PrimaryButton, OutlineButton, SectionHeader } from 
 import { RelativeTime } from '../utils/time';
 import { actionLabel } from '../utils/activity';
 import { checkPasswordStrength } from '../utils/password';
+import { splitFullName, joinFullName } from '../utils/name';
 import { PasswordRequirements } from '../components/PasswordRequirements';
 
 const translations: Record<string, Record<string, string>> = {
@@ -53,7 +54,8 @@ const translations: Record<string, Record<string, string>> = {
     "Save Edit": "Save Edit",
     "Save Changes": "Save Changes",
     "Profile updated successfully!": "Profile updated successfully!",
-    "Full name is required.": "Full name is required.",
+    "First name is required.": "First name is required.",
+    "Last name is required.": "Last name is required.",
     "Please enter a valid email address.": "Please enter a valid email address.",
     "Just now": "Just now",
     "Earlier today": "Earlier today",
@@ -97,7 +99,8 @@ const translations: Record<string, Record<string, string>> = {
     "Save Edit": "I-save ang Edit",
     "Save Changes": "I-save ang mga Pagbabago",
     "Profile updated successfully!": "Profile na-update nang maayos!",
-    "Full name is required.": "Kinakailangan ang pangalang buo.",
+    "First name is required.": "Kinakailangan ang pangalan.",
+    "Last name is required.": "Kinakailangan ang apelyido.",
     "Please enter a valid email address.": "Maaari pong pumili ng tunay na email na adres.",
     "Just now": "Nang kahapon",
     "Earlier today": "Nang mas maaga ngayon",
@@ -114,7 +117,8 @@ export default function ProfileScreen({ onNavigate }: { onNavigate: (tab: string
   const { showToast } = useToast();
 
   const [isEditing, setIsEditing] = useState(false);
-  const [name, setName] = useState(currentUser?.name || '');
+  const [firstName, setFirstName] = useState(() => splitFullName(currentUser?.name).firstName);
+  const [lastName, setLastName] = useState(() => splitFullName(currentUser?.name).lastName);
 
   const [email, setEmail] = useState(currentUser?.email || '');
 
@@ -238,9 +242,29 @@ export default function ProfileScreen({ onNavigate }: { onNavigate: (tab: string
     }
   };
 
+  const startEditing = () => {
+    const parts = splitFullName(currentUser.name);
+    setFirstName(parts.firstName);
+    setLastName(parts.lastName);
+    setEmail(currentUser.email || '');
+    setIsEditing(true);
+  };
+
+  const cancelEditing = () => {
+    const parts = splitFullName(currentUser.name);
+    setFirstName(parts.firstName);
+    setLastName(parts.lastName);
+    setEmail(currentUser.email || '');
+    setIsEditing(false);
+  };
+
   const handleSave = () => {
-    if (!name.trim()) {
-      showToast('Full name is required.', 'error');
+    if (!firstName.trim()) {
+      showToast('First name is required.', 'error');
+      return;
+    }
+    if (!lastName.trim()) {
+      showToast('Last name is required.', 'error');
       return;
     }
     if (!email.trim() || !email.includes('@')) {
@@ -248,7 +272,7 @@ export default function ProfileScreen({ onNavigate }: { onNavigate: (tab: string
       return;
     }
     setIsEditing(false);
-    updateProfile({ name: name.trim(), email: email.trim() }).catch(() => showToast('Could not save profile changes.', 'error'));
+    updateProfile({ name: joinFullName(firstName, lastName), email: email.trim() }).catch(() => showToast('Could not save profile changes.', 'error'));
     showToast('Profile updated successfully!');
     void fetchStats();
   };
@@ -349,7 +373,7 @@ export default function ProfileScreen({ onNavigate }: { onNavigate: (tab: string
           </View>
 
           {!isEditing ? (
-            <TouchableOpacity onPress={() => { setName(currentUser.name); setIsEditing(true); }} style={styles.editBtn}>
+            <TouchableOpacity onPress={startEditing} style={styles.editBtn}>
               <Edit3 size={13} color="#fff" />
               <Text style={styles.editBtnText}>Edit Profile</Text>
             </TouchableOpacity>
@@ -371,7 +395,8 @@ export default function ProfileScreen({ onNavigate }: { onNavigate: (tab: string
           </Text>
           {isEditing ? (
             <View style={{ gap: 12 }}>
-              <Field label="Full Name" value={name} onChangeText={setName} placeholder="Your name" />
+              <Field label="First Name" value={firstName} onChangeText={setFirstName} placeholder="First name" />
+              <Field label="Last Name" value={lastName} onChangeText={setLastName} placeholder="Last name" />
               <View>
                 <Text style={styles.readOnlyLabel}>Department / Faculty (Read-only)</Text>
                 <View style={[styles.readOnlyBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
@@ -380,8 +405,8 @@ export default function ProfileScreen({ onNavigate }: { onNavigate: (tab: string
               </View>
               <Field label="Email Address" value={email} onChangeText={setEmail} placeholder="you@example.com" />
               <View style={styles.btnRow}>
-                <OutlineButton label="Cancel" onPress={() => setIsEditing(false)} style={{ flex: 1 }} />
-                <PrimaryButton label="Save Changes" onPress={handleSave} disabled={!name.trim()} style={{ flex: 1 }} />
+                <OutlineButton label="Cancel" onPress={cancelEditing} style={{ flex: 1 }} />
+                <PrimaryButton label="Save Changes" onPress={handleSave} disabled={!firstName.trim() || !lastName.trim()} style={{ flex: 1 }} />
               </View>
             </View>
           ) : (

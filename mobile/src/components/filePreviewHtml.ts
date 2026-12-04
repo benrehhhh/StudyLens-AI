@@ -21,7 +21,7 @@ export function buildFilePreviewHtml(base64: string, ext: string): string {
 </style>
 </head>
 <body>
-  <div id="status">Loading previewâ€¦</div>
+  <div id="status">Loading preview…</div>
   <div id="canvasWrap"><canvas id="canvas"></canvas></div>
   <div id="nav">
     <button id="prev" disabled>&lsaquo;</button>
