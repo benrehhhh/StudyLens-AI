@@ -10,7 +10,7 @@ from cloud_storage import upload_avatar_to_cloud
 from db.session import _commit_or_warn, get_last_commit_error
 from extensions import db
 from lib.id import generate_id
-from lib.validation import _validate_password_strength
+from lib.validation import _normalize_person_name, _validate_password_strength
 from models import (
     AIGeneratedContentModel,
     AnnouncementModel,
@@ -64,7 +64,7 @@ def get_users():
 def create_user():
     data = request.json or {}
     email = (data.get("email") or "").strip().lower()
-    name = (data.get("name") or "").strip()
+    name = _normalize_person_name(data.get("name") or "")
     role = data.get("role") or "student"
     department = data.get("department") or "College of Computer Studies"
     status = data.get("status") or "active"
@@ -117,12 +117,14 @@ def update_user(user_id):
     old_name = ""
     name_changed = False
     if data.get("name"):
-        old_name = user.to_dict()["name"]
-        names = str(data["name"]).split(" ", 1)
-        user.first_name = names[0]
-        user.last_name = names[1] if len(names) > 1 else ""
-        if old_name != user.to_dict()["name"]:
-            name_changed = True
+        normalized_name = _normalize_person_name(data["name"])
+        if normalized_name:
+            old_name = user.to_dict()["name"]
+            names = normalized_name.split(" ", 1)
+            user.first_name = names[0]
+            user.last_name = names[1] if len(names) > 1 else ""
+            if old_name != user.to_dict()["name"]:
+                name_changed = True
     role_changed = False
     if is_admin and data.get("role"):
         role_changed = user.role != data["role"]

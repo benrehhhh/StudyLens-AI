@@ -37,7 +37,7 @@ from lib.id import generate_id
 from lib.rate_limit import _rate_limit_exceeded
 from lib.security import _DUMMY_PASSWORD_HASH
 from lib.time import _parse_iso, _utcnow_iso_z, _utcnow_naive
-from lib.validation import _validate_password_strength
+from lib.validation import _normalize_person_name, _validate_password_strength
 from models import UserModel
 from services.auth_service import (
     _apply_lockout,
@@ -312,7 +312,7 @@ def auth_register():
             "code": "RATE_LIMITED",
         }), 429
     email = data.get("email", "").strip().lower()
-    name = data.get("name", "").strip()
+    name = _normalize_person_name(data.get("name", ""))
 
     # Self-registration is open to student and teacher roles. Administrator
     # accounts cannot be claimed through the public endpoint — they are

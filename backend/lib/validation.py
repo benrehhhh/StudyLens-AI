@@ -23,6 +23,13 @@ def _validate_password_strength(password):
     return None
 
 
+def _normalize_person_name(value):
+    """Collapses whitespace and strict-title-cases a person's display name."""
+    if not isinstance(value, str):
+        return ""
+    return " ".join(value.split()).title()
+
+
 def _json_loads(text):
     if not text:
         return []
