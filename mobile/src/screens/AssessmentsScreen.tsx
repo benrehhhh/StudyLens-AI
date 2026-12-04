@@ -1100,6 +1100,7 @@ export default function AssessmentsScreen({
     const answeredCount = activeQuestions.filter((q, i) =>
       isQuestionAnswered(q, answers[i])
     ).length;
+    const allAnswered = totalQuestions > 0 && answeredCount === totalQuestions;
     const progressPercent =
       layoutMode === 'paged'
         ? (currentPage / pageCount) * 100
@@ -1201,8 +1202,17 @@ export default function AssessmentsScreen({
               <TouchableOpacity onPress={requestExit} style={[styles.exitBtn, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: '700' }}>Save & Exit</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => finishQuiz(false)} style={[styles.nextBtn, { backgroundColor: colors.success }]}>
-                <Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>Submit Quiz</Text>
+              <TouchableOpacity
+                onPress={() => finishQuiz(false)}
+                disabled={!allAnswered}
+                style={[
+                  styles.nextBtn,
+                  allAnswered
+                    ? { backgroundColor: colors.success }
+                    : { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, opacity: 0.6 },
+                ]}
+              >
+                <Text style={{ color: allAnswered ? '#fff' : colors.mutedForeground, fontSize: 13, fontWeight: '700' }}>Submit Quiz</Text>
               </TouchableOpacity>
             </View>
           ) : layoutMode === 'paged' ? (

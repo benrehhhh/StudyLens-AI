@@ -220,6 +220,7 @@ export function ActiveQuizView({
   const answeredCount = activeQuiz.questions.filter((q) =>
     isQuestionAnswered(q, userAnswers[q.id])
   ).length;
+  const allAnswered = total > 0 && answeredCount === total;
   const currentQuestion = activeQuiz.questions[currentQIndex];
   const currentAnswered = currentQuestion
     ? isQuestionAnswered(currentQuestion, userAnswers[currentQuestion.id])
@@ -323,8 +324,8 @@ export function ActiveQuizView({
             </span>
             <button
               onClick={onSubmit}
-              disabled={isSubmitting}
-              className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer"
+              disabled={isSubmitting || !allAnswered}
+              className="px-5 py-2 bg-emerald-600 enabled:hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSubmitting ? "Submitting..." : "Submit Assessment"}
             </button>
