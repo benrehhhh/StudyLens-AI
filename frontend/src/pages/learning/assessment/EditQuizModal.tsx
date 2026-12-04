@@ -110,7 +110,7 @@ export function EditQuizModal({
           </button>
         </div>
 
-        <div className="lg:grid lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:gap-5 lg:items-start space-y-4 lg:space-y-0 text-xs">
+        <div className="lg:grid lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:gap-5 space-y-4 lg:space-y-0 text-xs">
           {/* Settings column */}
           <div className="space-y-4 lg:bg-muted/20 lg:border lg:border-border lg:rounded-2xl lg:p-4">
           {/* Row 1: Quiz Scope */}

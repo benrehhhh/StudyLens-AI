@@ -67,6 +67,10 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
     setEditRevealAnswers,
     editDeadline,
     setEditDeadline,
+    editLayoutMode,
+    setEditLayoutMode,
+    editQuestionsPerPage,
+    setEditQuestionsPerPage,
     editQuestions,
     setEditQuestions,
     editQuestionListRef,
@@ -307,6 +311,10 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
           setEditRevealAnswers={setEditRevealAnswers}
           editDeadline={editDeadline}
           setEditDeadline={setEditDeadline}
+          editLayoutMode={editLayoutMode}
+          setEditLayoutMode={setEditLayoutMode}
+          editQuestionsPerPage={editQuestionsPerPage}
+          setEditQuestionsPerPage={setEditQuestionsPerPage}
           editQuestions={editQuestions}
           setEditQuestions={setEditQuestions}
           editQuestionListRef={editQuestionListRef}
