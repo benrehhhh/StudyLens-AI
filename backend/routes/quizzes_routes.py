@@ -6,7 +6,9 @@ from controllers.quizzes_controller import (
     create_quiz,
     delete_quiz,
     download_quiz_pdf,
+    export_quiz_aiken,
     get_quizzes,
+    review_quiz,
     submit_quiz_attempt,
     update_quiz,
 )
@@ -25,6 +27,18 @@ def get_quizzes_route():
 @require_auth
 def download_quiz_pdf_route(quiz_id):
     return download_quiz_pdf(quiz_id)
+
+
+@bp.route("/api/quizzes/<quiz_id>/export-aiken", methods=["GET"])
+@require_auth
+def export_quiz_aiken_route(quiz_id):
+    return export_quiz_aiken(quiz_id)
+
+
+@bp.route("/api/quizzes/<quiz_id>/review", methods=["POST"])
+@require_roles("teacher", "admin")
+def review_quiz_route(quiz_id):
+    return review_quiz(quiz_id)
 
 
 @bp.route("/api/quizzes", methods=["POST"])

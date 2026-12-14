@@ -125,7 +125,76 @@ export interface Quiz {
   layoutMode?: "one" | "scroll" | "paged"; // authored quiz layout (default paged)
   questionsPerPage?: number; // questions per page when paged (default 3)
   deadline?: string | null; // ISO timestamp: submissions blocked after this
+  reviewStatus?: ReviewStatus; // instructor review gate (AI quizzes start pending)
+  reviewedById?: string | null;
+  reviewedByName?: string | null;
+  reviewedAt?: string;
+  reviewNotes?: string;
+  assessmentPhase?: AssessmentPhase; // learning-impact instrumentation
+  groupTag?: GroupTag | "";
   createdAt: string;
+}
+
+export type ReviewStatus = "pending" | "approved" | "rejected" | "not_required";
+export type AssessmentPhase = "practice" | "pre_test" | "post_test" | "retention";
+export type GroupTag = "experimental" | "control";
+
+export interface PrePostTopicGain {
+  topic: string;
+  preAccuracy: number | null;
+  postAccuracy: number | null;
+  gain: number | null;
+}
+
+export interface PrePostGroupStats {
+  students: number;
+  preMean: number;
+  postMean: number;
+  meanGain: number;
+  normalizedGain: number;
+}
+
+export interface PrePostStudentGain {
+  studentId: string;
+  studentName: string;
+  groupTag: string;
+  preScore: number;
+  postScore: number;
+  gain: number;
+  normalizedGain: number;
+}
+
+export interface PrePostReport {
+  subjectId: string;
+  subjectName: string;
+  subjectCode?: string;
+  totals: {
+    preAttempts: number;
+    postAttempts: number;
+    retentionAttempts: number;
+    students: number;
+  };
+  matchedStudents: number;
+  preMean: number;
+  postMean: number;
+  meanGain: number;
+  normalizedGain: number;
+  retention: {
+    students: number;
+    mean: number;
+    deltaVsPost: number;
+  };
+  groups: {
+    experimental: PrePostGroupStats;
+    control: PrePostGroupStats;
+    untagged: PrePostGroupStats;
+  };
+  effect: {
+    gainDifference: number;
+    available: boolean;
+  };
+  perTopic: PrePostTopicGain[];
+  studentGains: PrePostStudentGain[];
 }
 
 export interface QuizAnswerSubmission {

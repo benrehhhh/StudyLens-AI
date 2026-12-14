@@ -4,6 +4,7 @@ import datetime
 
 from flask import jsonify, request
 
+from email_service import is_email_enabled
 from extensions import db
 from lib.constants import DEFAULT_SYSTEM_SETTINGS
 from models import (
@@ -62,11 +63,13 @@ def health():
             "status": "fail",
             "databaseBackend": backend,
             "databaseReady": False,
+            "emailEnabled": is_email_enabled(),
         }), 503
     return jsonify({
         "status": "ok",
         "databaseBackend": backend,
         "databaseReady": True,
+        "emailEnabled": is_email_enabled(),
     })
 
 

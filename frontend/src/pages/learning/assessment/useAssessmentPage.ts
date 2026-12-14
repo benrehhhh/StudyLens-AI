@@ -3,7 +3,15 @@ import { useSearchParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../../../context/AuthContext";
 import { useToast } from "../../../context/ToastContext";
 import { authFetch } from "../../../utils/authFetch";
-import type { Quiz, QuizQuestion, QuizAttempt, Subject } from "../../../types";
+import type {
+  Quiz,
+  QuizQuestion,
+  QuizAttempt,
+  Subject,
+  AssessmentPhase,
+  GroupTag,
+} from "../../../types";
+import type { ReviewResult } from "./ReviewQuizModal";
 import {
   FIXED_PASS_PERCENTAGE,
   FIXED_DIFFICULTY,
@@ -88,7 +96,14 @@ export function useAssessmentPage() {
   const [editDeadline, setEditDeadline] = useState<string>("");
   const [editLayoutMode, setEditLayoutMode] = useState<"one" | "scroll" | "paged">("paged");
   const [editQuestionsPerPage, setEditQuestionsPerPage] = useState<number>(DEFAULT_QUESTIONS_PER_PAGE);
+  const [editAssessmentPhase, setEditAssessmentPhase] = useState<AssessmentPhase>("practice");
+  const [editGroupTag, setEditGroupTag] = useState<GroupTag | "">("");
   const [editQuestions, setEditQuestions] = useState<QuizQuestion[]>([]);
+
+  // Instructor review gate (AI-generated quizzes must be approved before publishing).
+  const [reviewQuiz, setReviewQuiz] = useState<Quiz | null>(null);
+  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
+  const [isReviewing, setIsReviewing] = useState(false);
   const editQuestionListRef = useRef<HTMLDivElement>(null);
   const editPromptRefs = useRef<(HTMLInputElement | null)[]>([]);
   const [editScrollTick, setEditScrollTick] = useState(0);
@@ -526,6 +541,8 @@ export function useAssessmentPage() {
     setEditDeadline(toLocalInputValue(quiz.deadline));
     setEditLayoutMode((quiz.layoutMode === "one" || quiz.layoutMode === "scroll" || quiz.layoutMode === "paged") ? quiz.layoutMode : "paged");
     setEditQuestionsPerPage(quiz.questionsPerPage || DEFAULT_QUESTIONS_PER_PAGE);
+    setEditAssessmentPhase(quiz.assessmentPhase || "practice");
+    setEditGroupTag(quiz.groupTag || "");
     setEditQuestions((quiz.questions || []).map(normalizeQuestionForEdit));
   };
 
@@ -564,6 +581,8 @@ export function useAssessmentPage() {
           layoutMode: editLayoutMode,
           questionsPerPage: editLayoutMode === "paged" ? editQuestionsPerPage : DEFAULT_QUESTIONS_PER_PAGE,
           deadline: editDeadline ? new Date(editDeadline).toISOString() : null,
+          assessmentPhase: editAssessmentPhase,
+          groupTag: editGroupTag,
           questions: editQuestions,
         }),
       });
@@ -572,6 +591,9 @@ export function useAssessmentPage() {
         const updated = await res.json();
         setQuizzes((prev) => prev.map((q) => (q.id === editingQuiz.id ? updated : q)));
         setEditingQuiz(null);
+        if (updated?.reviewStatus === "pending" && editingQuiz.reviewStatus !== "pending") {
+          showToast("Quiz saved. Because the questions changed, it is back in the review queue and unpublished until approved.", "info");
+        }
       } else {
         const body = await res.json().catch(() => null);
         showToast(typeof body?.error === "string" ? body.error : "Could not save the quiz changes. Please try again.", "error");
@@ -627,8 +649,102 @@ export function useAssessmentPage() {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [editingQuiz, editDirty]);
 
+  const openReviewQuiz = (quiz: Quiz, notice?: string | null) => {
+    setReviewQuiz(quiz);
+    setReviewNotice(notice ?? null);
+  };
+
+  const handleReviewQuiz = async (
+    quiz: Quiz,
+    decision: "approve" | "reject",
+    notes: string,
+    acknowledgeWarnings: boolean
+  ): Promise<ReviewResult> => {
+    setIsReviewing(true);
+    try {
+      const res = await authFetch(`/api/quizzes/${quiz.id}/review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision, notes, acknowledgeWarnings }),
+      });
+      const body = await res.json().catch(() => null);
+      if (res.ok) {
+        setQuizzes((prev) => prev.map((q) => (q.id === quiz.id ? body : q)));
+        setReviewQuiz(null);
+        setReviewNotice(null);
+        showToast(
+          decision === "approve"
+            ? "Quiz approved. You can publish it now."
+            : "Quiz sent back for rework and unpublished."
+        );
+        return { ok: true };
+      }
+      if (body?.code === "REVIEW_WARNINGS") {
+        return { ok: false, code: "REVIEW_WARNINGS", warnings: body.warnings || [] };
+      }
+      return {
+        ok: false,
+        error: typeof body?.error === "string" ? body.error : "Could not review the quiz.",
+        errors: body?.errors || [],
+      };
+    } catch (err) {
+      console.error("Review quiz error:", err);
+      return { ok: false, error: "Could not reach the server. Please try again." };
+    } finally {
+      setIsReviewing(false);
+    }
+  };
+
+  const handleDownloadAiken = async (quiz: Quiz) => {
+    try {
+      const res = await authFetch(`/api/quizzes/${quiz.id}/export-aiken`);
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        showToast(
+          typeof body?.error === "string"
+            ? body.error
+            : "Could not export this quiz to Aiken format.",
+          "error"
+        );
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const slug = (quiz.title || "quiz").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "quiz";
+      link.href = url;
+      link.download = `${slug}-aiken.txt`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      const skipped = Number(res.headers.get("X-Aiken-Warnings") || 0);
+      if (skipped > 0) {
+        showToast(
+          `Aiken file downloaded. ${skipped} item(s) were skipped (identification or multiple-answer questions cannot be represented).`,
+          "info"
+        );
+      } else {
+        showToast("Aiken file downloaded. It can be imported into Moodle.");
+      }
+    } catch (err) {
+      console.error("Aiken export error:", err);
+      showToast("Could not export this quiz to Aiken format.", "error");
+    }
+  };
+
   const handleTogglePublish = async (quiz: Quiz) => {
     const publish = !quiz.isPublished;
+    const reviewStatus = quiz.reviewStatus ?? "approved";
+    if (publish && quiz.quizType === "teacher" && (reviewStatus === "pending" || reviewStatus === "rejected")) {
+      openReviewQuiz(
+        quiz,
+        reviewStatus === "rejected"
+          ? "This quiz was rejected. Fix the items and approve it before publishing."
+          : "This quiz is waiting for instructor review. Approve it before publishing."
+      );
+      return;
+    }
     if (publish && !quiz.subjectId) {
       openAssignQuizSubject(quiz, "Assign this quiz to a subject before publishing it.");
       return;
@@ -646,6 +762,10 @@ export function useAssessmentPage() {
         showToast(publish ? "Quiz published." : "Quiz unpublished.");
       } else {
         const body = await res.json().catch(() => null);
+        if (body?.code === "REVIEW_REQUIRED") {
+          openReviewQuiz(quiz, body?.error || "This quiz must be approved before publishing.");
+          return;
+        }
         showToast(typeof body?.error === "string" ? body.error : "Could not update the quiz.", "error");
       }
     } catch (err) {
@@ -790,6 +910,16 @@ export function useAssessmentPage() {
     setEditLayoutMode,
     editQuestionsPerPage,
     setEditQuestionsPerPage,
+    editAssessmentPhase,
+    setEditAssessmentPhase,
+    editGroupTag,
+    setEditGroupTag,
+    reviewQuiz,
+    reviewNotice,
+    isReviewing,
+    openReviewQuiz,
+    handleReviewQuiz,
+    handleDownloadAiken,
     editQuestions,
     setEditQuestions,
     editQuestionListRef,

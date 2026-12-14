@@ -146,7 +146,9 @@ def update_user(user_id):
                 # re-verification loop and keep the current session valid.
                 admin_email_changed = True
                 user.email_verified = 0
-                _issue_email_verify_code(user)
+                _code, email_sent = _issue_email_verify_code(user)
+                if not email_sent:
+                    print(f"[Users] Verification email for {user.email} could not be sent", flush=True)
         elif user.email != new_email:
             # Heal legacy whitespace-padded rows without treating the cleanup
             # as an email change.

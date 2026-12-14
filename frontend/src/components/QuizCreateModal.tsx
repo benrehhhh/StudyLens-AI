@@ -2,7 +2,15 @@ import { Plus, X, Sparkles, CheckCircle2, User, GraduationCap, Pencil } from "lu
 import { useState, useCallback, useRef, useEffect } from "react";
 import { authFetch } from "../utils/authFetch";
 import { useToast } from "../context/ToastContext";
-import type { Quiz, QuizQuestion, Subject, DifficultyLevel, BloomsTaxonomy } from "../types";
+import type {
+  Quiz,
+  QuizQuestion,
+  Subject,
+  DifficultyLevel,
+  BloomsTaxonomy,
+  AssessmentPhase,
+  GroupTag,
+} from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DEFAULT_QUESTIONS_PER_PAGE, resolveOptionIndex, resolveTrueFalseIndex } from "../pages/learning/assessment/assessmentUtils";
 
@@ -31,7 +39,7 @@ interface CreateDraft {
 }
 
 function validateCreateDraft(q: CreateDraft): string | null {
-  if (!q.question.trim()) return "Question prompt is required.";
+  if (!q.question.trim()) return "Input a question.";
 
   if (q.type === "multiple_choice") {
     const options = q.options.map((o) => o.trim());
@@ -119,6 +127,10 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
   const [layoutMode, setLayoutMode] = useState(quizToEdit?.layoutMode || "paged");
   const [questionsPerPage, setQuestionsPerPage] = useState(quizToEdit?.questionsPerPage || DEFAULT_QUESTIONS_PER_PAGE);
   const [deadline, setDeadline] = useState(toLocalInputValue(quizToEdit?.deadline));
+  const [assessmentPhase, setAssessmentPhase] = useState<AssessmentPhase>(
+    quizToEdit?.assessmentPhase || "practice"
+  );
+  const [groupTag, setGroupTag] = useState<GroupTag | "">(quizToEdit?.groupTag || "");
   const [draftQuestions, setDraftQuestions] = useState<CreateDraft[]>(
     (quizToEdit?.questions || []).map((q, i) => {
       let correctAnswer = "";
@@ -345,13 +357,16 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
         layoutMode,
         questionsPerPage: layoutMode === "paged" ? questionsPerPage : DEFAULT_QUESTIONS_PER_PAGE,
         deadline: deadline ? new Date(deadline).toISOString() : null,
+        assessmentPhase: isPractice ? "practice" : assessmentPhase,
+        groupTag: isPractice ? "" : groupTag,
       };
 
       if (!isPractice) {
         payload.subjectId = subjectId;
         payload.subjectName = subjectLabel;
         payload.quizType = "teacher";
-        payload.isPublished = true;
+        // Preserve publication state when editing; only a fresh quiz auto-publishes.
+        payload.isPublished = quizToEdit ? quizToEdit.isPublished : true;
         payload.createdById = currentUserId || "usr-teacher-1";
         payload.createdByName = currentUserName || "Faculty Instructor";
       } else {
@@ -608,6 +623,49 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
               )}
             </div>
 
+            {/* Row 3d: Learning-impact instrumentation (teacher/course quizzes only) */}
+            {scope === "teacher" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-foreground mb-1 text-xs">Learning-Impact Phase</label>
+                  <select
+                    value={assessmentPhase}
+                    onChange={(e) => {
+                      setAssessmentPhase(e.target.value as AssessmentPhase);
+                      markDirty();
+                    }}
+                    className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  >
+                    <option value="practice">Practice / Regular quiz</option>
+                    <option value="pre_test">Pre-test (baseline)</option>
+                    <option value="post_test">Post-test (after instruction)</option>
+                    <option value="retention">Retention (delayed follow-up)</option>
+                  </select>
+                  <p className="text-[11px] text-muted-foreground mt-1">
+                    Pre/post/retention quizzes feed the Learning Impact analytics.
+                  </p>
+                </div>
+                <div>
+                  <label className="block font-bold text-foreground mb-1 text-xs">Class Group</label>
+                  <select
+                    value={groupTag}
+                    onChange={(e) => {
+                      setGroupTag(e.target.value as GroupTag | "");
+                      markDirty();
+                    }}
+                    className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  >
+                    <option value="">— Untagged —</option>
+                    <option value="experimental">Experimental (with AI tool)</option>
+                    <option value="control">Control (baseline)</option>
+                  </select>
+                  <p className="text-[11px] text-muted-foreground mt-1">
+                    Tag which class received the AI intervention for an honest comparison.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Row 3b: Attempt Limit (teacher/course quizzes only) */}
             {scope === "teacher" && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 transition-opacity duration-200">
@@ -709,7 +767,7 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
               {draftError && <p className="text-[11px] font-bold text-rose-600">{draftError}</p>}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-bold text-muted-foreground mb-1">Question Prompt</label>
+                  <label className="block text-[11px] font-bold text-muted-foreground mb-1">Question</label>
                   <input
                     type="text"
                     value={draftQuestion}

@@ -20,6 +20,7 @@ from services.analytics_service import (
     MASTERY_THRESHOLD,
     _accuracy_before_latest_tagged_attempt,
     _aggregate_topic_performance,
+    _build_pre_post_report,
     _first_match_for_topic,
     _latest_attempt_percentages,
     _latest_attempts_by_student_quiz,
@@ -402,3 +403,28 @@ def get_admin_analytics():
             "atRiskCount": total_at_risk,
         },
     }), 200
+
+
+def get_pre_post_analytics(subject_id):
+    """Pre/post gain, retention and (optional) experimental/control comparison."""
+    current_user = getattr(request, "current_user", None) or {}
+    role = current_user.get("role") or ""
+    user_id = current_user.get("id") or ""
+    if role not in ("teacher", "admin"):
+        return jsonify({"error": "Only instructors can view learning-impact analytics.", "code": "FORBIDDEN"}), 403
+
+    subject = db.session.get(SubjectModel, subject_id)
+    if not subject:
+        return jsonify({"error": "Subject not found.", "code": "NOT_FOUND"}), 404
+    if role == "teacher" and subject.teacher_id != user_id:
+        return jsonify({"error": "You can only view analytics for subjects assigned to you.", "code": "FORBIDDEN"}), 403
+
+    try:
+        report = _build_pre_post_report(subject_id)
+    except Exception as e:
+        print("[Database] Could not build pre/post report:", e)
+        return jsonify({"error": "Could not build the learning-impact report.", "code": "ANALYTICS_FAILED"}), 500
+
+    report["subjectName"] = subject.subject_name
+    report["subjectCode"] = subject.subject_code
+    return jsonify(report), 200

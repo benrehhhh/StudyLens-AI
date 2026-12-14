@@ -10,6 +10,7 @@ import { CompletedAttemptView } from "./assessment/CompletedAttemptView";
 import { DeleteQuizModal } from "./assessment/DeleteQuizModal";
 import { EditQuizModal } from "./assessment/EditQuizModal";
 import { QuizPreviewModal } from "./assessment/QuizPreviewModal";
+import { ReviewQuizModal } from "./assessment/ReviewQuizModal";
 import { useAssessmentPage } from "./assessment/useAssessmentPage";
 import { authFetch } from "../../utils/authFetch";
 
@@ -71,6 +72,16 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
     setEditLayoutMode,
     editQuestionsPerPage,
     setEditQuestionsPerPage,
+    editAssessmentPhase,
+    setEditAssessmentPhase,
+    editGroupTag,
+    setEditGroupTag,
+    reviewQuiz,
+    reviewNotice,
+    isReviewing,
+    openReviewQuiz,
+    handleReviewQuiz,
+    handleDownloadAiken,
     editQuestions,
     setEditQuestions,
     editQuestionListRef,
@@ -244,6 +255,8 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
           onOpenEdit={handleOpenEditModal}
           onRequestDelete={setQuizToDelete}
           onDownloadQuizPdf={handleDownloadQuizPdf}
+          onDownloadAiken={handleDownloadAiken}
+          onOpenReview={openReviewQuiz}
         />
       )}
 
@@ -315,6 +328,10 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
           setEditLayoutMode={setEditLayoutMode}
           editQuestionsPerPage={editQuestionsPerPage}
           setEditQuestionsPerPage={setEditQuestionsPerPage}
+          editAssessmentPhase={editAssessmentPhase}
+          setEditAssessmentPhase={setEditAssessmentPhase}
+          editGroupTag={editGroupTag}
+          setEditGroupTag={setEditGroupTag}
           editQuestions={editQuestions}
           setEditQuestions={setEditQuestions}
           editQuestionListRef={editQuestionListRef}
@@ -323,6 +340,21 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
           markEditDirty={markEditDirty}
           requestCloseEdit={requestCloseEdit}
           handleSaveEditQuiz={handleSaveEditQuiz}
+        />
+      )}
+      {reviewQuiz && (
+        <ReviewQuizModal
+          key={reviewQuiz.id}
+          quiz={reviewQuiz}
+          notice={reviewNotice}
+          isSubmitting={isReviewing}
+          onClose={() => {
+            setReviewQuiz(null);
+            setReviewNotice(null);
+          }}
+          onSubmit={(decision, notes, acknowledgeWarnings) =>
+            handleReviewQuiz(reviewQuiz, decision, notes, acknowledgeWarnings)
+          }
         />
       )}
       {showCreateModal && (

@@ -389,7 +389,12 @@ def _register_login_failure(user):
 
 
 def _issue_email_verify_code(user):
-    """Issues (or refreshes) a 6-digit email-verification code for an account."""
+    """Issues (or refreshes) a 6-digit email-verification code for an account.
+
+    Returns ``(code, sent)`` where ``sent`` reflects whether the mailer accepted
+    the message. Callers must surface a delivery failure instead of pretending
+    the code was emailed.
+    """
     code = _generate_otp()
     user.email_verify_code = _hash_otp(code)
     user.email_verify_expires_at = (_utcnow_naive() + datetime.timedelta(minutes=EMAIL_VERIFY_EXPIRY_MINUTES)).isoformat()
@@ -398,9 +403,10 @@ def _issue_email_verify_code(user):
         _commit_or_warn("auth service persistence")
     except Exception as e:
         print(f"[Auth] Could not persist email verify code for {user.email}: {e}")
-    if not send_otp_email(user.email, "verify", code, EMAIL_VERIFY_EXPIRY_MINUTES) and otp_reveal_enabled():
+    sent = send_otp_email(user.email, "verify", code, EMAIL_VERIFY_EXPIRY_MINUTES)
+    if not sent and otp_reveal_enabled():
         print(f"[Auth] Email verification OTP for {user.email}: {code}")
-    return code
+    return code, sent
 
 
 def _user_is_email_verified(user):

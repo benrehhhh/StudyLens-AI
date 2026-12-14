@@ -92,6 +92,180 @@ def _aggregate_topic_performance(attempts):
     return topic_map
 
 
+_IMPACT_PHASES = ("pre_test", "post_test", "retention")
+
+
+def _mean(values):
+    return round(sum(values) / len(values), 1) if values else 0.0
+
+
+def _round_pct(value):
+    return round(value, 1)
+
+
+def _mean_gain(values):
+    # Hake gains live on a 0..1 scale; keep three decimals instead of the
+    # one-decimal rounding used for percentage means.
+    return round(sum(values) / len(values), 3) if values else 0.0
+
+
+def _normalized_gain(pre, post):
+    """Hake normalized gain: (post - pre) / (100 - pre). Returns 0 if untestable."""
+    if pre is None or post is None or pre >= 100:
+        return 0.0
+    return round((post - pre) / (100 - pre), 3)
+
+
+def _build_pre_post_report(subject_id):
+    """Learning-impact report for one subject: pre/post gain, retention, groups.
+
+    A student's score for a phase is their most recent attempt in that phase, so
+    a retake supersedes the earlier one. Only students with both a pre and a post
+    attempt count toward gain. Each student is grouped by the ``group_tag`` of
+    their post quiz; a class with no experimental/control split falls back to an
+    untagged comparison, which is reported honestly rather than fabricated.
+    """
+    quizzes = QuizModel.query.filter_by(subject_id=subject_id).all()
+    phase_by_quiz = {q.quiz_id: (q.assessment_phase or "practice") for q in quizzes}
+    group_by_quiz = {q.quiz_id: (q.group_tag or "") for q in quizzes}
+    impact_quiz_ids = [
+        q.quiz_id for q in quizzes if phase_by_quiz.get(q.quiz_id) in _IMPACT_PHASES
+    ]
+    attempts = []
+    if impact_quiz_ids:
+        attempts = (
+            QuizAttemptModel.query
+            .filter(QuizAttemptModel.quiz_id.in_(impact_quiz_ids))
+            .order_by(QuizAttemptModel.submitted_at.desc())
+            .all()
+        )
+
+    latest = {}
+    for attempt in attempts:
+        phase = phase_by_quiz.get(attempt.quiz_id)
+        if phase not in _IMPACT_PHASES:
+            continue
+        latest.setdefault((attempt.student_id, phase), attempt)
+
+    by_student = {}
+    for (student_id, phase), attempt in latest.items():
+        entry = by_student.setdefault(student_id, {
+            "studentId": student_id,
+            "studentName": attempt.student_name,
+            "groupTag": "",
+            "phases": {},
+        })
+        entry["phases"][phase] = attempt
+
+    student_gains = []
+    matched_pre = []
+    matched_post = []
+    retention_scores = []
+    retention_deltas = []
+    pre_attempts = []
+    post_attempts = []
+    group_rows = {}  # tag -> {"pre": [], "post": [], "normalized": []}
+
+    for student_id, entry in by_student.items():
+        phases = entry["phases"]
+        pre = phases.get("pre_test")
+        post = phases.get("post_test")
+        retention = phases.get("retention")
+        if not post and not pre:
+            continue
+        group_tag = group_by_quiz.get((post or pre).quiz_id) or ""
+        entry["groupTag"] = group_tag
+
+        if pre and post:
+            pre_pct = _round_pct(pre.percentage)
+            post_pct = _round_pct(post.percentage)
+            gain = _round_pct(post_pct - pre_pct)
+            matched_pre.append(pre_pct)
+            matched_post.append(post_pct)
+            pre_attempts.append(pre)
+            post_attempts.append(post)
+            student_gains.append({
+                "studentId": student_id,
+                "studentName": entry["studentName"],
+                "groupTag": group_tag,
+                "preScore": pre_pct,
+                "postScore": post_pct,
+                "gain": gain,
+                "normalizedGain": _normalized_gain(pre_pct, post_pct),
+            })
+            group = group_rows.setdefault(group_tag, {"pre": [], "post": [], "normalized": []})
+            group["pre"].append(pre_pct)
+            group["post"].append(post_pct)
+            group["normalized"].append(_normalized_gain(pre_pct, post_pct))
+
+        if retention:
+            retention_pct = _round_pct(retention.percentage)
+            retention_scores.append(retention_pct)
+            if post:
+                retention_deltas.append(_round_pct(retention_pct - _round_pct(post.percentage)))
+
+    pre_topic_accuracy = _aggregate_topic_performance(pre_attempts)
+    post_topic_accuracy = _aggregate_topic_performance(post_attempts)
+    topics = sorted(set(pre_topic_accuracy) | set(post_topic_accuracy))
+    per_topic = []
+    for topic in topics:
+        pre_acc = pre_topic_accuracy.get(topic, {}).get("accuracyPercentage")
+        post_acc = post_topic_accuracy.get(topic, {}).get("accuracyPercentage")
+        per_topic.append({
+            "topic": topic,
+            "preAccuracy": pre_acc,
+            "postAccuracy": post_acc,
+            "gain": _round_pct((post_acc or 0) - (pre_acc or 0)) if pre_acc is not None and post_acc is not None else None,
+        })
+    per_topic.sort(key=lambda row: (row["gain"] is None, -(row["gain"] or 0)))
+
+    mean_pre = _mean(matched_pre)
+    mean_post = _mean(matched_post)
+    groups = {}
+    for tag in ("experimental", "control", ""):
+        key = tag or "untagged"
+        data = group_rows.get(tag)
+        if not data:
+            groups[key] = {"students": 0, "preMean": 0.0, "postMean": 0.0, "meanGain": 0.0, "normalizedGain": 0.0}
+            continue
+        groups[key] = {
+            "students": len(data["pre"]),
+            "preMean": _mean(data["pre"]),
+            "postMean": _mean(data["post"]),
+            "meanGain": _round_pct(_mean(data["post"]) - _mean(data["pre"])),
+            "normalizedGain": _mean_gain(data["normalized"]),
+        }
+
+    effect = groups["experimental"]["meanGain"] - groups["control"]["meanGain"]
+
+    return {
+        "subjectId": subject_id,
+        "totals": {
+            "preAttempts": sum(1 for (_, phase) in latest if phase == "pre_test"),
+            "postAttempts": sum(1 for (_, phase) in latest if phase == "post_test"),
+            "retentionAttempts": sum(1 for (_, phase) in latest if phase == "retention"),
+            "students": len(by_student),
+        },
+        "matchedStudents": len(student_gains),
+        "preMean": mean_pre,
+        "postMean": mean_post,
+        "meanGain": _round_pct(mean_post - mean_pre),
+        "normalizedGain": _mean_gain([row["normalizedGain"] for row in student_gains]),
+        "retention": {
+            "students": len(retention_scores),
+            "mean": _mean(retention_scores),
+            "deltaVsPost": _mean(retention_deltas),
+        },
+        "groups": groups,
+        "effect": {
+            "gainDifference": _round_pct(effect),
+            "available": bool(group_rows.get("experimental") and group_rows.get("control")),
+        },
+        "perTopic": per_topic,
+        "studentGains": sorted(student_gains, key=lambda row: row["gain"], reverse=True),
+    }
+
+
 def _first_match_for_topic(topic):
     """Best-effort lookups of study content tied to a topic (first match wins).
 

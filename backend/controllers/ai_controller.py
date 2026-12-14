@@ -78,6 +78,14 @@ def generate_quiz_ai():
 
     questions = generate_quiz_with_groq(text_content, num_questions=num_questions, difficulty=difficulty)
 
+    generated_quiz_type = data.get("quizType", "teacher")
+    is_teacher_quiz = generated_quiz_type == "teacher"
+    phase = data.get("assessmentPhase") or "practice"
+    if phase not in ("practice", "pre_test", "post_test", "retention"):
+        phase = "practice"
+    group_tag = data.get("groupTag") or None
+    if group_tag not in ("experimental", "control"):
+        group_tag = None
     new_quiz = QuizModel(
         quiz_id=generate_id("quiz"),
         title=data.get("title", f"AI Quiz: {text_content[:30]}..."),
@@ -87,14 +95,18 @@ def generate_quiz_ai():
         material_id=data.get("materialId"),
         teacher_id=data.get("createdById", "usr-teacher-1"),
         created_by_name=data.get("createdByName", "Christian C. Barral, MIT"),
-        quiz_type=data.get("quizType", "teacher"),
+        quiz_type=generated_quiz_type,
         questions_json=json.dumps(questions),
-        is_published=bool(data.get("subjectId", "sub-101")),
+        # AI-authored course quizzes wait for instructor review before publishing.
+        is_published=False if is_teacher_quiz else bool(data.get("subjectId", "sub-101")),
         time_limit_minutes=15,
         pass_percentage=70,
         difficulty=difficulty,
         attempts_allowed=_clamp_attempts(data.get("attemptsAllowed")),
         reveal_answers=_reveal_answers(data.get("revealAnswers")),
+        review_status="pending" if is_teacher_quiz else "not_required",
+        assessment_phase=phase,
+        group_tag=group_tag,
         created_at=datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
     )
     db.session.add(new_quiz)

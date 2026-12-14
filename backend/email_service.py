@@ -40,6 +40,20 @@ _DEFAULT_TIMEOUT = 15
 
 _APP_NAME = "StudyLens AI"
 
+
+def _is_serverless():
+    """True on runtimes that pause/freeze work as soon as the response is sent.
+
+    Vercel (and Lambda) stop background threads once the handler returns, so a
+    queued send would silently die mid-exchange. Detect the platform instead of
+    relying on ``FLASK_ENV`` being set correctly in the hosting dashboard.
+    """
+    return bool(
+        os.getenv("VERCEL")
+        or os.getenv("VERCEL_ENV")
+        or os.getenv("AWS_LAMBDA_FUNCTION_NAME")
+    )
+
 _PURPOSE_LABELS = {
     "verify": ("verify your email", "Enter this code to activate your StudyLens AI account."),
     "reset": ("reset your password", "Enter this code to set a new password. It can only be used once."),
@@ -155,6 +169,16 @@ def _deliver(to_email, subject, html, text):
             "account has 2-Step Verification enabled and that GMAIL_APP_PASSWORD "
             "is a current 16-character App Password."
         )
+    except smtplib.SMTPServerDisconnected as exc:
+        # Gmail drops the socket during the AUTH exchange when it rejects the
+        # credentials (535 BadCredentials), so smtplib reports a disconnect
+        # instead of an authentication error. Surface it as an auth failure.
+        return False, (
+            f"connection closed during authentication ({exc}). This usually means "
+            "GMAIL_APP_PASSWORD was rejected: confirm the Gmail account has 2-Step "
+            "Verification enabled and that GMAIL_APP_PASSWORD is a current "
+            "16-character App Password."
+        )
     except (OSError, smtplib.SMTPConnectError) as exc:
         # Port 587 is commonly blocked by networks/cloud hosts; try implicit SSL
         # on 465 once before giving up.
@@ -180,8 +204,9 @@ def _deliver(to_email, subject, html, text):
 def _send(to_email, subject, html, text):
     """Attempt delivery. Never raises in the caller.
 
-    Production sends synchronously so the API can reflect delivery failure.
-    Development keeps the thread so local requests stay snappy; delivery
+    Production and serverless runtimes send synchronously so the API can reflect
+    delivery failure (serverless platforms freeze background work on response).
+    Local development keeps the thread so requests stay snappy; delivery
     failures are logged asynchronously.
     """
     def deliver():
@@ -192,7 +217,10 @@ def _send(to_email, subject, html, text):
             print(f"[Email] Delivery failed for {to_email} ({subject}): {detail}", flush=True)
         return ok, detail
 
-    if IS_PRODUCTION:
+    # Serverless platforms pause background work the moment the response is
+    # returned, which aborts an in-flight SMTP exchange with no error. Send
+    # synchronously there (and in production) so the caller gets the real result.
+    if IS_PRODUCTION or _is_serverless():
         return deliver()
 
     threading.Thread(target=deliver, daemon=True).start()

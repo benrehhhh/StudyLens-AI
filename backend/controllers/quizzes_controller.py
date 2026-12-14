@@ -2,14 +2,18 @@
 
 import datetime
 import json
+import re
+from io import BytesIO
 
 from flask import jsonify, request, send_file
 
 from db.session import _commit_or_warn
 from extensions import db
+from lib.aiken import quiz_to_aiken
 from lib.auth import require_auth, require_roles
 from lib.id import generate_id
 from lib.quiz import _answer_index, normalize_quiz_questions
+from lib.quiz_review import evaluate_quiz_quality
 from lib.validation import _clamp_attempts, _reveal_answers
 from models.quiz import (
     QuizAttemptModel,
@@ -94,23 +98,13 @@ def get_quizzes():
         "hasMore": (offset + len(page)) < total,
     })
 
-def download_quiz_pdf(quiz_id):
-    """Download a quiz as a formatted PDF (question sheet + answer key).
+def _quiz_download_forbidden(quiz, role, user_id):
+    """Shared download-permission check for PDF and Aiken exports.
 
     Teachers may download only quizzes they personally created. Students may
     download only the practice quizzes they generated themselves - never a
     teacher-assigned course quiz.
     """
-    import re
-
-    quiz = db.session.get(QuizModel, quiz_id)
-    if not quiz:
-        return jsonify({"error": "Quiz not found.", "code": "NOT_FOUND"}), 404
-
-    current_user = getattr(request, "current_user", None) or {}
-    user_id = current_user.get("id") or ""
-    role = current_user.get("role") or ""
-
     if role == "student":
         if quiz.quiz_type != "student" or quiz.teacher_id != user_id:
             return jsonify({"error": "Students can only download quizzes they generated themselves.", "code": "FORBIDDEN"}), 403
@@ -119,6 +113,25 @@ def download_quiz_pdf(quiz_id):
             return jsonify({"error": "You can only download quizzes you created.", "code": "FORBIDDEN"}), 403
     elif role != "admin":
         return jsonify({"error": "You do not have permission to download this quiz.", "code": "FORBIDDEN"}), 403
+    return None
+
+
+def _quiz_slug(title):
+    return re.sub(r"[^A-Za-z0-9]+", "-", title or "quiz").strip("-") or "quiz"
+
+
+def download_quiz_pdf(quiz_id):
+    """Download a quiz as a formatted PDF (question sheet + answer key)."""
+    quiz = db.session.get(QuizModel, quiz_id)
+    if not quiz:
+        return jsonify({"error": "Quiz not found.", "code": "NOT_FOUND"}), 404
+
+    current_user = getattr(request, "current_user", None) or {}
+    forbidden = _quiz_download_forbidden(
+        quiz, current_user.get("role") or "", current_user.get("id") or ""
+    )
+    if forbidden:
+        return forbidden
 
     try:
         questions = json.loads(quiz.questions_json or "[]")
@@ -129,13 +142,133 @@ def download_quiz_pdf(quiz_id):
     if buf is None:
         return jsonify({"error": "PDF library (reportlab) is not installed.", "code": "PDF_UNAVAILABLE"}), 500
 
-    slug = re.sub(r"[^A-Za-z0-9]+", "-", quiz.title or "quiz").strip("-") or "quiz"
     return send_file(
         buf,
         mimetype="application/pdf",
         as_attachment=True,
-        download_name=f"{slug[:60]}.pdf",
+        download_name=f"{_quiz_slug(quiz.title)[:60]}.pdf",
     )
+
+
+def export_quiz_aiken(quiz_id):
+    """Download a quiz as Aiken text for import into Moodle or other LMSs.
+
+    Aiken supports single-answer multiple choice and true/false items. Items that
+    cannot be represented (identification, multi-select) are skipped and surfaced
+    via the ``X-Aiken-Warnings`` response header so the client can warn the user.
+    """
+    quiz = db.session.get(QuizModel, quiz_id)
+    if not quiz:
+        return jsonify({"error": "Quiz not found.", "code": "NOT_FOUND"}), 404
+
+    current_user = getattr(request, "current_user", None) or {}
+    forbidden = _quiz_download_forbidden(
+        quiz, current_user.get("role") or "", current_user.get("id") or ""
+    )
+    if forbidden:
+        return forbidden
+
+    try:
+        questions = json.loads(quiz.questions_json or "[]")
+    except Exception:
+        questions = []
+
+    text, warnings = quiz_to_aiken(questions)
+    if not text.strip():
+        return jsonify({
+            "error": "No Aiken-compatible multiple-choice or true/false items to export.",
+            "code": "NO_AIKEN_QUESTIONS",
+            "warnings": warnings,
+        }), 400
+
+    response = send_file(
+        BytesIO(text.encode("utf-8")),
+        mimetype="text/plain; charset=utf-8",
+        as_attachment=True,
+        download_name=f"{_quiz_slug(quiz.title)[:60]}-aiken.txt",
+    )
+    response.headers["X-Aiken-Items"] = str(text.count("ANSWER:"))
+    response.headers["X-Aiken-Warnings"] = str(len(warnings))
+    return response
+
+def review_quiz(quiz_id):
+    """Instructor review gate: approve or reject a quiz before it is published.
+
+    Approval runs deterministic quality checks first. Blocking errors return 422;
+    advisory warnings require the reviewer to acknowledge them (409) before the
+    quiz flips to ``approved``. Rejecting a quiz unpublishes it immediately.
+    """
+    quiz = db.session.get(QuizModel, quiz_id)
+    if not quiz:
+        return jsonify({"error": "Quiz not found.", "code": "NOT_FOUND"}), 404
+
+    current_user = getattr(request, "current_user", None) or {}
+    role = current_user.get("role") or ""
+    user_id = current_user.get("id") or ""
+    reviewer_name = current_user.get("name") or quiz.created_by_name or "Reviewer"
+
+    if role not in ("teacher", "admin"):
+        return jsonify({"error": "Only instructors can review quizzes.", "code": "FORBIDDEN"}), 403
+    if role == "teacher":
+        if quiz.subject_id and quiz.subject_id != "personal":
+            subject = db.session.get(SubjectModel, quiz.subject_id)
+            if not subject or subject.teacher_id != user_id:
+                return jsonify({"error": "You can only review quizzes from a subject assigned to you.", "code": "FORBIDDEN"}), 403
+        elif quiz.teacher_id != user_id:
+            return jsonify({"error": "You can only review quizzes you created.", "code": "FORBIDDEN"}), 403
+
+    data = request.json or {}
+    decision = str(data.get("decision") or "").strip().lower()
+    if decision not in ("approve", "reject"):
+        return jsonify({"error": "decision must be 'approve' or 'reject'.", "code": "BAD_REQUEST"}), 400
+
+    try:
+        questions = json.loads(quiz.questions_json or "[]")
+    except Exception:
+        questions = []
+
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+    notes = str(data.get("notes") or "").strip()
+
+    if decision == "approve":
+        report = evaluate_quiz_quality(questions)
+        if report["errors"]:
+            return jsonify({
+                "error": "This quiz has blocking quality issues. Fix them before approving.",
+                "code": "REVIEW_FAILED",
+                "errors": report["errors"],
+                "warnings": report["warnings"],
+            }), 422
+        if report["warnings"] and not bool(data.get("acknowledgeWarnings")):
+            return jsonify({
+                "error": "This quiz has quality warnings. Acknowledge them to approve.",
+                "code": "REVIEW_WARNINGS",
+                "errors": [],
+                "warnings": report["warnings"],
+            }), 409
+        quiz.review_status = "approved"
+        quiz.review_notes = notes
+        action = "QUIZ_APPROVE"
+    else:
+        quiz.review_status = "rejected"
+        quiz.review_notes = notes
+        if quiz.is_published:
+            quiz.is_published = False
+        action = "QUIZ_REJECT"
+
+    quiz.reviewed_by_id = user_id
+    quiz.reviewed_by_name = reviewer_name
+    quiz.reviewed_at = now
+    _commit_or_warn("quiz review")
+    log_action(
+        user_id or quiz.teacher_id,
+        reviewer_name,
+        quiz.quiz_type or "teacher",
+        action,
+        f"{'Approved' if decision == 'approve' else 'Rejected'} quiz '{quiz.title}'",
+    )
+    return jsonify(quiz.to_dict()), 200
+
 
 def create_quiz():
     data = request.json or {}
@@ -184,9 +317,16 @@ def create_quiz():
     try:
         layout_mode = _validate_layout_mode(data.get("layoutMode"))
         questions_per_page = _validate_questions_per_page(data.get("questionsPerPage"))
+        assessment_phase = _validate_assessment_phase(data.get("assessmentPhase"))
+        group_tag = _validate_group_tag(data.get("groupTag"))
     except ValueError as e:
         return jsonify({"error": str(e), "code": "BAD_REQUEST"}), 400
 
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+    # Manually authored course quizzes are human-reviewed by definition; only
+    # AI-generated quizzes enter the pending review queue (see ai_content_service).
+    is_teacher_quiz = quiz_type == "teacher"
+    review_status = "approved" if is_teacher_quiz else "not_required"
     new_quiz = QuizModel(
         quiz_id=generate_id("quiz"),
         teacher_id=created_by_id,
@@ -198,7 +338,7 @@ def create_quiz():
         created_by_name=created_by_name,
         quiz_type=quiz_type,
         questions_json=json.dumps(questions),
-        is_published=bool(data.get("isPublished", quiz_type == "teacher")),
+        is_published=bool(data.get("isPublished", is_teacher_quiz)),
         time_limit_minutes=int(data.get("timeLimitMinutes") or 15),
         pass_percentage=int(data.get("passPercentage") or 70),
         difficulty=data.get("difficulty") or "medium",
@@ -207,7 +347,14 @@ def create_quiz():
         layout_mode=layout_mode,
         questions_per_page=questions_per_page,
         deadline=(data.get("deadline") or None),
-        created_at=datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+        review_status=review_status,
+        reviewed_by_id=created_by_id if is_teacher_quiz else None,
+        reviewed_by_name=created_by_name if is_teacher_quiz else None,
+        reviewed_at=now if is_teacher_quiz else None,
+        review_notes="Authored and approved by instructor." if is_teacher_quiz else "",
+        assessment_phase=assessment_phase,
+        group_tag=group_tag or None,
+        created_at=now
     )
     db.session.add(new_quiz)
     _replace_quiz_questions(new_quiz.quiz_id, questions)
@@ -273,6 +420,8 @@ def update_quiz(quiz_id):
         quiz.subject_name = data["subjectName"]
     if "quizType" in data:
         quiz.quiz_type = data["quizType"]
+        if quiz.quiz_type == "teacher" and (quiz.review_status or "") in ("", "not_required"):
+            quiz.review_status = "pending"
     if "timeLimitMinutes" in data:
         quiz.time_limit_minutes = int(data.get("timeLimitMinutes") or 15)
     if "passPercentage" in data:
@@ -292,21 +441,62 @@ def update_quiz(quiz_id):
         return jsonify({"error": str(e), "code": "BAD_REQUEST"}), 400
     if "deadline" in data:
         quiz.deadline = data.get("deadline") or None
+    try:
+        if "assessmentPhase" in data:
+            quiz.assessment_phase = _validate_assessment_phase(data.get("assessmentPhase"))
+        if "groupTag" in data:
+            quiz.group_tag = _validate_group_tag(data.get("groupTag")) or None
+    except ValueError as e:
+        return jsonify({"error": str(e), "code": "BAD_REQUEST"}), 400
+    questions_changed = False
     if "questions" in data:
         qs = data.get("questions") or []
         if not isinstance(qs, list):
             return jsonify({"error": "questions must be a list.", "code": "BAD_REQUEST"}), 400
         qs = normalize_quiz_questions(qs)
+        try:
+            previous = normalize_quiz_questions(json.loads(quiz.questions_json or "[]"))
+        except Exception:
+            previous = []
+        questions_changed = json.dumps(previous, sort_keys=True) != json.dumps(qs, sort_keys=True)
         quiz.questions_json = json.dumps(qs)
         _replace_quiz_questions(quiz.quiz_id, qs)
+        if questions_changed and quiz.quiz_type == "teacher":
+            # Editing the content invalidates the prior review: the quiz returns
+            # to the pending queue and is unpublished until an instructor
+            # re-approves the new version.
+            quiz.review_status = "pending"
+            quiz.reviewed_by_id = None
+            quiz.reviewed_by_name = None
+            quiz.reviewed_at = None
+            quiz.review_notes = None
+            if quiz.is_published:
+                quiz.is_published = False
+                publish_changed = True
     if "isPublished" in data and data.get("isPublished") != quiz.is_published and role not in ("teacher", "admin"):
         return jsonify({"error": "Only instructors can publish or unpublish quizzes.", "code": "FORBIDDEN"}), 403
     if "isPublished" in data:
+        requested_publish = bool(data.get("isPublished"))
+        # A content edit that invalidated a review must stay unpublished even if a
+        # stale client payload still says "published" (the save should succeed and
+        # the quiz should re-enter the review queue, not fail with 409).
+        if questions_changed and quiz.quiz_type == "teacher" and (quiz.review_status or "pending") != "approved":
+            requested_publish = False
         was_published = bool(quiz.is_published)
-        if bool(data.get("isPublished")) and not quiz.subject_id:
+        if requested_publish and not quiz.subject_id:
             return jsonify({"error": "Assign this quiz to a subject before publishing it.", "code": "SUBJECT_REQUIRED"}), 400
-        quiz.is_published = bool(data.get("isPublished"))
-        publish_changed = quiz.is_published != was_published
+        if (
+            requested_publish
+            and quiz.quiz_type == "teacher"
+            and (quiz.review_status or "pending") != "approved"
+        ):
+            return jsonify({
+                "error": "This quiz must be reviewed and approved before it can be published.",
+                "code": "REVIEW_REQUIRED",
+                "reviewStatus": quiz.review_status or "pending",
+            }), 409
+        quiz.is_published = requested_publish
+        publish_changed = publish_changed or (quiz.is_published != was_published)
 
     _commit_or_warn("quiz update")
     if publish_changed:
@@ -662,3 +852,25 @@ def _validate_questions_per_page(value):
     except (TypeError, ValueError):
         raise ValueError("questionsPerPage must be a number between 1 and 50.")
     return max(1, min(50, n))
+
+
+_VALID_ASSESSMENT_PHASES = ("practice", "pre_test", "post_test", "retention")
+_VALID_GROUP_TAGS = ("", "experimental", "control")
+
+
+def _validate_assessment_phase(value):
+    """Validate learning-impact phase, defaulting to "practice"."""
+    phase = value or "practice"
+    if phase not in _VALID_ASSESSMENT_PHASES:
+        raise ValueError(
+            f"assessmentPhase must be one of: {', '.join(_VALID_ASSESSMENT_PHASES)}."
+        )
+    return phase
+
+
+def _validate_group_tag(value):
+    """Validate the optional experimental/control tag ("" means untagged)."""
+    tag = value or ""
+    if tag not in _VALID_GROUP_TAGS:
+        raise ValueError(f"groupTag must be one of: {', '.join(_VALID_GROUP_TAGS)}.")
+    return tag

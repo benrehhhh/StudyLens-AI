@@ -65,4 +65,15 @@ describe("AiInputsPanel", () => {
     expect(flashcardInput).toHaveAttribute("max", "50");
     expect(screen.getByText(/maximum 50 flashcards/i)).toBeInTheDocument();
   });
+
+  it("offers a camera-capture photo input in the attachment menu", () => {
+    const assistant = makeAssistant("summary");
+    assistant.showAttachMenu = true;
+    const { container } = render(<AiInputsPanel assistant={assistant} />);
+
+    expect(screen.getByText(/take photo/i)).toBeInTheDocument();
+    const cameraInput = container.querySelector('input[capture="environment"]');
+    expect(cameraInput).not.toBeNull();
+    expect(cameraInput).toHaveAttribute("accept", "image/*");
+  });
 });

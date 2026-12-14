@@ -121,6 +121,11 @@ export function AuthFlow({ auth }: { auth: LandingAuthController }) {
                       {verifyError}
                     </div>
                   )}
+                  {!!effectivePending.devCode && (
+                    <div className="text-xs font-semibold text-emerald-700 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 rounded-xl px-3 py-2.5">
+                      Dev mode: your code is {effectivePending.devCode}
+                    </div>
+                  )}
                   <div className="space-y-1.5">
                     <label className="block font-semibold text-slate-800 dark:text-slate-200">Verification Code</label>
                     <div className="relative">

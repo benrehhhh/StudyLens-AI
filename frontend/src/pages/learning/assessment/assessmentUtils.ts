@@ -245,7 +245,7 @@ export function validateQuizQuestion(
   q: QuizQuestion,
   opts: { requireAllOptions?: boolean } = {}
 ): string | null {
-  if (!q.question || !q.question.trim()) return "Question prompt is required.";
+  if (!q.question || !q.question.trim()) return "Input a question.";
   const type = canonicalQuestionType(q);
   if (type === "identification") {
     if (typeof q.correctAnswer !== "string" || !q.correctAnswer.trim()) {

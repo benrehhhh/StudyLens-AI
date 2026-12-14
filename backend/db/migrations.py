@@ -196,7 +196,15 @@ def _add_missing_columns():
                     if not column.nullable and column.default is not None:
                         default = column.default
                         if getattr(default, "is_scalar", False):
-                            default_clause = f" DEFAULT {default.arg}"
+                            value = default.arg
+                            if isinstance(value, str):
+                                escaped = value.replace("'", "''")
+                                rendered = f"'{escaped}'"
+                            elif isinstance(value, bool):
+                                rendered = "1" if value else "0"
+                            else:
+                                rendered = str(value)
+                            default_clause = f" DEFAULT {rendered}"
                     try:
                         conn.execute(
                             text(

@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, Clock, Download, Pencil, Play, RotateCw, Trash2 } from "lucide-react";
+import { ArrowRight, BookOpen, Clock, Download, FileText, Pencil, Play, RotateCw, ShieldCheck, Trash2 } from "lucide-react";
 import type { Quiz, User } from "../../../types";
 import { cleanQuizDescription, isQuizOverdue, formatQuizScore, type SavedQuizProgress } from "./assessmentUtils";
 
@@ -13,6 +13,8 @@ interface QuizCatalogCardProps {
   onOpenEdit: (quiz: Quiz) => void;
   onRequestDelete: (quiz: Quiz) => void;
   onDownloadQuizPdf: (quizId: string, quizTitle: string) => void;
+  onDownloadAiken: (quiz: Quiz) => void;
+  onOpenReview: (quiz: Quiz, notice?: string | null) => void;
 }
 
 export function QuizCatalogCard({
@@ -26,9 +28,12 @@ export function QuizCatalogCard({
   onOpenEdit,
   onRequestDelete,
   onDownloadQuizPdf,
+  onDownloadAiken,
+  onOpenReview,
 }: QuizCatalogCardProps) {
   const canManage = currentUser?.role === "teacher" || (quiz.createdById === currentUser?.id && currentUser?.role !== "admin");
   const canPublish = currentUser?.role === "teacher";
+  const reviewStatus = quiz.reviewStatus ?? "approved";
   const isTeacherQuiz =
     (quiz.quizType || (quiz.createdById?.startsWith("usr-teacher") ? "teacher" : "student")) === "teacher";
   const hideRestart = currentUser?.role === "student" && isTeacherQuiz;
@@ -67,6 +72,34 @@ export function QuizCatalogCard({
         {/* Quiz Title & Description */}
         <div className="space-y-1.5">
           <h3 className="text-base font-bold text-foreground leading-snug">{quiz.title}</h3>
+          {isTeacherQuiz && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {quiz.assessmentPhase && quiz.assessmentPhase !== "practice" && (
+                <span className="px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[10px] font-bold uppercase tracking-wide">
+                  {quiz.assessmentPhase === "pre_test"
+                    ? "Pre-test"
+                    : quiz.assessmentPhase === "post_test"
+                      ? "Post-test"
+                      : "Retention"}
+                </span>
+              )}
+              {reviewStatus === "pending" && (
+                <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-bold uppercase tracking-wide">
+                  Pending review
+                </span>
+              )}
+              {reviewStatus === "rejected" && (
+                <span className="px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-700 dark:text-rose-300 text-[10px] font-bold uppercase tracking-wide">
+                  Rejected
+                </span>
+              )}
+              {reviewStatus === "approved" && quiz.reviewedByName && (
+                <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                  Reviewed by {quiz.reviewedByName}
+                </span>
+              )}
+            </div>
+          )}
           {cleanDesc && (
             <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">{cleanDesc}</p>
           )}
@@ -102,6 +135,31 @@ export function QuizCatalogCard({
         )}
 
         <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+          {canPublish && isTeacherQuiz && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenReview(quiz);
+              }}
+              className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all flex items-center space-x-1 cursor-pointer ${
+                reviewStatus === "approved"
+                  ? "bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20"
+                  : reviewStatus === "rejected"
+                    ? "bg-rose-500/10 text-rose-600 hover:bg-rose-500/20"
+                    : "bg-amber-500/10 text-amber-600 hover:bg-amber-500/20"
+              }`}
+              title="Review quiz quality and approve before publishing"
+            >
+              <ShieldCheck className="w-3 h-3" />
+              <span>
+                {reviewStatus === "approved"
+                  ? "Review"
+                  : reviewStatus === "rejected"
+                    ? "Fix & Review"
+                    : "Review needed"}
+              </span>
+            </button>
+          )}
           {canPublish && quiz.subjectId && quiz.subjectId !== "personal" && (
             <button
               onClick={(e) => {
@@ -148,6 +206,16 @@ export function QuizCatalogCard({
                 title="Download Quiz PDF"
               >
                 <Download className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDownloadAiken(quiz);
+                }}
+                className="p-1.5 text-primary hover:bg-structure-strong rounded-lg cursor-pointer"
+                title="Export to Aiken format (Moodle import)"
+              >
+                <FileText className="w-3.5 h-3.5" />
               </button>
               <button
                 onClick={(e) => {

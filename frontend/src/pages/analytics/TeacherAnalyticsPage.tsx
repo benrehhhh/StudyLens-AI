@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { GraduationCap, AlertTriangle, RefreshCw, BarChart2, ChevronRight } from "lucide-react";
+import { GraduationCap, AlertTriangle, RefreshCw, BarChart2, ChevronRight, TrendingUp } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { useAuth } from "../../context/AuthContext";
 import { authFetch } from "../../utils/authFetch";
 import { CardDetailModal } from "../../components/CardDetailModal";
 import { ChartGradientDefs } from "../../utils/chartTheme";
 import { chartTooltipProps, BRAND_BAR_FILL } from "../../utils/chartThemeConstants";
+import type { PrePostReport } from "../../types";
 
 interface AtRiskStudent {
   id: string;
@@ -49,6 +50,10 @@ export const TeacherAnalyticsPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [showAtRiskModal, setShowAtRiskModal] = useState(false);
   const [detailCard, setDetailCard] = useState<"subjects" | "students" | "attempts" | "average" | "passrate" | null>(null);
+  const [impactSubjectId, setImpactSubjectId] = useState("");
+  const [impact, setImpact] = useState<PrePostReport | null>(null);
+  const [impactLoading, setImpactLoading] = useState(false);
+  const [impactError, setImpactError] = useState<string | null>(null);
 
   const fetchAnalytics = useCallback(async () => {
     if (!currentUser?.id) return;
@@ -75,6 +80,38 @@ export const TeacherAnalyticsPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchAnalytics();
   }, [fetchAnalytics]);
+
+  useEffect(() => {
+    const first = analytics?.subjects?.[0]?.subjectId;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (first && !impactSubjectId) setImpactSubjectId(first);
+  }, [analytics, impactSubjectId]);
+
+  const fetchImpact = useCallback(async (subjectId: string) => {
+    setImpactLoading(true);
+    setImpactError(null);
+    try {
+      const res = await authFetch(`/api/analytics/pre-post/${encodeURIComponent(subjectId)}`);
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setImpactError(data?.error || "Could not load learning-impact data.");
+        setImpact(null);
+        return;
+      }
+      setImpact(await res.json());
+    } catch (err) {
+      console.error("Learning impact error:", err);
+      setImpactError("Could not reach the analytics service.");
+      setImpact(null);
+    } finally {
+      setImpactLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (impactSubjectId) fetchImpact(impactSubjectId);
+  }, [impactSubjectId, fetchImpact]);
 
   const t = analytics?.totals;
   const chartData = (analytics?.subjects ?? []).map((s) => ({
@@ -215,6 +252,141 @@ export const TeacherAnalyticsPage: React.FC = () => {
               )}
             </div>
           </div>
+
+          {/* Learning Impact (pre/post, retention, control group) */}
+          {analytics && analytics.subjects.length > 0 && (
+            <div className="bg-card p-6 rounded-2xl border border-border shadow-xs space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <TrendingUp className="w-4 h-4 text-primary" />
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground">Learning Impact</h3>
+                    <p className="text-[11px] text-muted-foreground">
+                      Pre-test vs post-test gains, retention, and experimental vs control.
+                    </p>
+                  </div>
+                </div>
+                <select
+                  value={impactSubjectId}
+                  onChange={(e) => setImpactSubjectId(e.target.value)}
+                  className="px-3 py-1.5 bg-muted/30 border border-border rounded-xl text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                >
+                  {analytics.subjects.map((s) => (
+                    <option key={s.subjectId} value={s.subjectId}>
+                      {s.subjectCode} - {s.subjectName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {impactLoading ? (
+                <p className="text-xs text-muted-foreground">Loading learning-impact data…</p>
+              ) : impactError ? (
+                <p className="text-xs text-rose-600">{impactError}</p>
+              ) : !impact || impact.matchedStudents === 0 ? (
+                <p className="text-xs text-muted-foreground bg-muted/30 border border-border rounded-xl p-3">
+                  No matched pre/post attempts yet. Tag one quiz as <span className="font-bold">Pre-test</span> and
+                  another as <span className="font-bold">Post-test</span> for the same subject, then have students
+                  take both.
+                </p>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="bg-muted/20 border border-border rounded-xl p-3">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Pre-test mean</p>
+                      <p className="text-xl font-black text-foreground tabular-nums">{impact.preMean}%</p>
+                    </div>
+                    <div className="bg-muted/20 border border-border rounded-xl p-3">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Post-test mean</p>
+                      <p className="text-xl font-black text-foreground tabular-nums">{impact.postMean}%</p>
+                    </div>
+                    <div className="bg-muted/20 border border-border rounded-xl p-3">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Mean gain</p>
+                      <p className={`text-xl font-black tabular-nums ${impact.meanGain >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600"}`}>
+                        {impact.meanGain >= 0 ? "+" : ""}{impact.meanGain} pts
+                      </p>
+                    </div>
+                    <div className="bg-muted/20 border border-border rounded-xl p-3">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Normalized gain</p>
+                      <p className="text-xl font-black text-foreground tabular-nums">
+                        {Math.round(impact.normalizedGain * 100)}%
+                      </p>
+                      <p className="text-[10px] text-muted-foreground">of the possible improvement</p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="bg-muted/20 border border-border rounded-xl p-3">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Retention</p>
+                      {impact.retention.students > 0 ? (
+                        <>
+                          <p className="text-lg font-black text-foreground tabular-nums">{impact.retention.mean}%</p>
+                          <p className="text-[10px] text-muted-foreground">
+                            {impact.retention.students} student(s) · {impact.retention.deltaVsPost >= 0 ? "+" : ""}
+                            {impact.retention.deltaVsPost} pts vs post-test
+                          </p>
+                        </>
+                      ) : (
+                        <p className="text-[11px] text-muted-foreground mt-1">No retention quiz attempts yet.</p>
+                      )}
+                    </div>
+                    <div className="bg-muted/20 border border-border rounded-xl p-3 md:col-span-2">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Experimental vs control</p>
+                      {impact.effect.available ? (
+                        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+                          <span className="text-foreground">
+                            <span className="font-bold">Experimental</span> gain:{" "}
+                            <span className="font-black tabular-nums">{impact.groups.experimental.meanGain} pts</span>{" "}
+                            ({impact.groups.experimental.students} students)
+                          </span>
+                          <span className="text-foreground">
+                            <span className="font-bold">Control</span> gain:{" "}
+                            <span className="font-black tabular-nums">{impact.groups.control.meanGain} pts</span>{" "}
+                            ({impact.groups.control.students} students)
+                          </span>
+                          <span className="font-bold text-primary">
+                            Difference: {impact.effect.gainDifference >= 0 ? "+" : ""}
+                            {impact.effect.gainDifference} pts
+                          </span>
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-muted-foreground mt-1">
+                          Tag quizzes as <span className="font-bold">Experimental</span> and{" "}
+                          <span className="font-bold">Control</span> to compare classes. Currently{" "}
+                          {impact.groups.untagged.students} matched student(s) are untagged.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {impact.perTopic.filter((row) => row.gain !== null).length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Topic gains</p>
+                      <div className="flex flex-wrap gap-2">
+                        {impact.perTopic
+                          .filter((row) => row.gain !== null)
+                          .slice(0, 6)
+                          .map((row) => (
+                            <span
+                              key={row.topic}
+                              className={`text-[11px] font-semibold rounded-full px-3 py-1 border ${
+                                (row.gain ?? 0) >= 0
+                                  ? "text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/30"
+                                  : "text-rose-700 dark:text-rose-300 bg-rose-500/10 border-rose-500/30"
+                              }`}
+                            >
+                              {row.topic}: {row.preAccuracy ?? "—"}% → {row.postAccuracy ?? "—"}% (
+                              {(row.gain ?? 0) >= 0 ? "+" : ""}
+                              {row.gain} pts)
+                            </span>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
 
           {/* Per-subject breakdown */}
           {analytics && analytics.subjects.length === 0 ? (

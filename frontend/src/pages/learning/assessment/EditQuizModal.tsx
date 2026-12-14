@@ -1,6 +1,6 @@
 import { Check, CheckSquare, Pencil, Plus, X } from "lucide-react";
 import type { RefObject } from "react";
-import type { Quiz, QuizQuestion, Subject, User } from "../../../types";
+import type { AssessmentPhase, GroupTag, Quiz, QuizQuestion, Subject, User } from "../../../types";
 import { EditQuizQuestionCard } from "./EditQuizQuestionCard";
 import { FIXED_DIFFICULTY, FIXED_PASS_PERCENTAGE, DEFAULT_QUESTIONS_PER_PAGE } from "./assessmentUtils";
 
@@ -31,6 +31,10 @@ interface EditQuizModalProps {
   setEditLayoutMode: (value: "one" | "scroll" | "paged") => void;
   editQuestionsPerPage: number;
   setEditQuestionsPerPage: (value: number) => void;
+  editAssessmentPhase: AssessmentPhase;
+  setEditAssessmentPhase: (value: AssessmentPhase) => void;
+  editGroupTag: GroupTag | "";
+  setEditGroupTag: (value: GroupTag | "") => void;
   editQuestions: QuizQuestion[];
   setEditQuestions: (questions: QuizQuestion[]) => void;
   editQuestionListRef: RefObject<HTMLDivElement | null>;
@@ -68,6 +72,10 @@ export function EditQuizModal({
   setEditLayoutMode,
   editQuestionsPerPage,
   setEditQuestionsPerPage,
+  editAssessmentPhase,
+  setEditAssessmentPhase,
+  editGroupTag,
+  setEditGroupTag,
   editQuestions = [],
   setEditQuestions,
   editQuestionListRef,
@@ -187,6 +195,42 @@ export function EditQuizModal({
               className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary resize-none"
             />
           </div>
+
+          {editQuizType === "teacher" && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-foreground mb-1">Learning-Impact Phase</label>
+                <select
+                  value={editAssessmentPhase}
+                  onChange={(e) => {
+                    setEditAssessmentPhase(e.target.value as AssessmentPhase);
+                    markEditDirty();
+                  }}
+                  className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                >
+                  <option value="practice">Practice / Regular quiz</option>
+                  <option value="pre_test">Pre-test (baseline)</option>
+                  <option value="post_test">Post-test (after instruction)</option>
+                  <option value="retention">Retention (delayed follow-up)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-foreground mb-1">Class Group</label>
+                <select
+                  value={editGroupTag}
+                  onChange={(e) => {
+                    setEditGroupTag(e.target.value as GroupTag | "");
+                    markEditDirty();
+                  }}
+                  className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                >
+                  <option value="">— Untagged —</option>
+                  <option value="experimental">Experimental (with AI tool)</option>
+                  <option value="control">Control (baseline)</option>
+                </select>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>

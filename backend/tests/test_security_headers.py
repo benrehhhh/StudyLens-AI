@@ -8,7 +8,7 @@ def test_security_headers_present(client):
     assert headers.get("X-Content-Type-Options") == "nosniff"
     assert headers.get("X-Frame-Options") == "DENY"
     assert headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
-    assert headers.get("Permissions-Policy") == "camera=(), microphone=(), geolocation=()"
+    assert headers.get("Permissions-Policy") == "camera=(self), microphone=(), geolocation=()"
     csp = headers.get("Content-Security-Policy")
     assert csp is not None
     assert "default-src 'self'" in csp

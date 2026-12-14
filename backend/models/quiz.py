@@ -109,6 +109,17 @@ class QuizModel(db.Model):
     layout_mode = db.Column(db.String(16), default="paged")
     questions_per_page = db.Column(db.Integer, default=3)
     deadline = db.Column(db.String(64), nullable=True)
+    # Instructor review gate: AI-generated course quizzes are "pending" until a
+    # teacher approves them. Legacy and manually authored quizzes are "approved".
+    review_status = db.Column(db.String(20), nullable=False, default="pending")
+    reviewed_by_id = db.Column(db.String(64), nullable=True)
+    reviewed_by_name = db.Column(db.String(128), nullable=True)
+    reviewed_at = db.Column(db.String(64), nullable=True)
+    review_notes = db.Column(db.Text, nullable=True)
+    # Learning-impact instrumentation: pre_test / post_test / practice, and an
+    # optional experimental/control tag for comparing a class against a baseline.
+    assessment_phase = db.Column(db.String(20), nullable=False, default="practice")
+    group_tag = db.Column(db.String(20), nullable=True)
     created_at = db.Column(db.String(64), nullable=False)
 
     def to_dict(self):
@@ -139,6 +150,13 @@ class QuizModel(db.Model):
             "layoutMode": self.layout_mode or "paged",
             "questionsPerPage": self.questions_per_page or 3,
             "deadline": self.deadline or "",
+            "reviewStatus": self.review_status or "approved",
+            "reviewedById": self.reviewed_by_id,
+            "reviewedByName": self.reviewed_by_name,
+            "reviewedAt": self.reviewed_at or "",
+            "reviewNotes": self.review_notes or "",
+            "assessmentPhase": self.assessment_phase or "practice",
+            "groupTag": self.group_tag or "",
             "createdAt": self.created_at or ""
         }
 

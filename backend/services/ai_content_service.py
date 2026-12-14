@@ -140,9 +140,21 @@ def _build_generated_resource(mode, data, text_content, created_at):
     return None
 
 def _build_quiz_model(payload, data, saved_at):
-    """Constructs (but does not add) a QuizModel from a generated resource dict."""
+    """Constructs (but does not add) a QuizModel from a generated resource dict.
+
+    AI-generated course quizzes enter the instructor review queue as ``pending``
+    and unpublished; they cannot be published until a teacher approves them.
+    Student practice quizzes are private and need no review.
+    """
     quiz_type = payload.get("quizType") or "student"
     effective_subject = payload.get("subjectId") or ("" if quiz_type == "teacher" else "personal")
+    is_teacher_quiz = quiz_type == "teacher"
+    phase = payload.get("assessmentPhase") or data.get("assessmentPhase") or "practice"
+    if phase not in ("practice", "pre_test", "post_test", "retention"):
+        phase = "practice"
+    group_tag = payload.get("groupTag") or data.get("groupTag") or None
+    if group_tag not in ("experimental", "control"):
+        group_tag = None
     return QuizModel(
         quiz_id=payload.get("id") or generate_id("quiz"),
         title=payload.get("title", "AI Quiz"),
@@ -156,12 +168,16 @@ def _build_quiz_model(payload, data, saved_at):
         created_by_name=payload.get("createdByName") or data.get("createdByName") or "User",
         quiz_type=quiz_type,
         questions_json=json.dumps(payload.get("questions", [])),
-        is_published=bool(payload.get("isPublished", bool(effective_subject))),
+        # AI-authored course quizzes always start unpublished until reviewed.
+        is_published=False if is_teacher_quiz else bool(payload.get("isPublished", bool(effective_subject))),
         time_limit_minutes=int(payload.get("timeLimitMinutes") or 15),
         pass_percentage=int(payload.get("passPercentage") or 70),
         difficulty=payload.get("difficulty", "medium"),
         attempts_allowed=_clamp_attempts(payload.get("attemptsAllowed")),
         reveal_answers=_reveal_answers(payload.get("revealAnswers")),
+        review_status="pending" if is_teacher_quiz else "not_required",
+        assessment_phase=phase,
+        group_tag=group_tag,
         created_at=payload.get("createdAt") or saved_at,
     )
 

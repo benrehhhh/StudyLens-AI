@@ -123,6 +123,26 @@ def _apply_refresh_cookie(response, refresh_token):
     return response
 
 
+def _email_delivery_failed():
+    """503 response for a code that was generated but could not be emailed.
+
+    Suppressed when the development reveal flag is on, because the caller still
+    receives the code in ``devCode`` and can continue without the mailer.
+    """
+    return jsonify({
+        "error": "We couldn't send the verification email. Please try again in a moment.",
+        "code": "EMAIL_DELIVERY_FAILED",
+    }), 503
+
+
+def _reissue_email_verify(user):
+    """Issues a fresh email-verification code, surfacing delivery failures."""
+    code, sent = _issue_email_verify_code(user)
+    if not sent and not otp_reveal_enabled():
+        return _email_delivery_failed()
+    return jsonify(_email_verify_payload(user, code)), 200
+
+
 def _auth_json(user_dict, token, jti, status=200, extra=None):
     """Login/verify/password-change response: access token (cookie/body), refresh token (cookie/body).
 
@@ -227,7 +247,9 @@ def auth_login():
     # Email must be verified before the account can sign in. Unverified accounts
     # get a fresh code and are routed to the verify-email screen (no token yet).
     if not _user_is_email_verified(user):
-        code = _issue_email_verify_code(user)
+        code, sent = _issue_email_verify_code(user)
+        if not sent and not otp_reveal_enabled():
+            return _email_delivery_failed()
         log_action(user.user_id, user.to_dict()["name"], user.role, "EMAIL_VERIFY_REQUIRED", f"Login blocked for unverified email {user.email}; verification code issued")
         return jsonify(_email_verify_payload(user, code)), 200
 
@@ -344,9 +366,10 @@ def auth_register():
             and verify_password(password, existing.password_hash or "")
         )
         if can_resume:
-            _issue_email_verify_code(existing)
             existing_dict = existing.to_dict()
-            code = _issue_email_verify_code(existing)
+            code, sent = _issue_email_verify_code(existing)
+            if not sent and not otp_reveal_enabled():
+                return _email_delivery_failed()
             log_action(
                 existing.user_id,
                 existing_dict["name"],
@@ -387,7 +410,9 @@ def auth_register():
             }), 500
 
         user_dict = new_user.to_dict()
-        code = _issue_email_verify_code(new_user)
+        code, sent = _issue_email_verify_code(new_user)
+        if not sent and not otp_reveal_enabled():
+            return _email_delivery_failed()
         verify_payload = _email_verify_payload(new_user, code)
         log_action(new_user.user_id, user_dict["name"], new_user.role, "USER_REGISTER", f"Registered new {role} account: {email} (awaiting email verification)")
         return jsonify(verify_payload), 201
@@ -438,16 +463,13 @@ def verify_email():
         }), 409
     if not user.email_verify_code or not user.email_verify_expires_at:
         # No pending code; reissue one.
-        code = _issue_email_verify_code(user)
-        return jsonify(_email_verify_payload(user, code)), 200
+        return _reissue_email_verify(user)
 
     expires = _parse_iso(user.email_verify_expires_at)
     if expires and _utcnow_naive() > expires:
-        code = _issue_email_verify_code(user)
-        return jsonify(_email_verify_payload(user, code)), 200
+        return _reissue_email_verify(user)
     if (user.email_verify_attempts or 0) >= EMAIL_VERIFY_MAX_ATTEMPTS:
-        code = _issue_email_verify_code(user)
-        return jsonify(_email_verify_payload(user, code)), 200
+        return _reissue_email_verify(user)
     if not code or not user.email_verify_code or not _verify_otp(code, user.email_verify_code):
         user.email_verify_attempts = (user.email_verify_attempts or 0) + 1
         _commit_or_warn("email verification failure attempt")
@@ -484,14 +506,13 @@ def resend_email_code():
     if _user_is_email_verified(user):
         return jsonify(_email_verify_payload(user)), 200
     try:
-        code = _issue_email_verify_code(user)
+        return _reissue_email_verify(user)
     except Exception as e:
         print(f"[Auth] Resend code failed for {user.email}: {e}")
         return jsonify({
             "error": "Could not resend the verification code. Please try again.",
             "code": "RESEND_FAILED",
         }), 500
-    return jsonify(_email_verify_payload(user, code)), 200
 
 
 def resend_two_factor_code():
