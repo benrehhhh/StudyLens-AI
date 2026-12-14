@@ -64,6 +64,7 @@ EXPECTED_RULES = {
     ("/api/quizzes/<quiz_id>", "DELETE"),
     ("/api/quizzes/<quiz_id>", "PUT"),
     ("/api/quizzes/<quiz_id>/download-pdf", "GET"),
+    ("/api/quizzes/<quiz_id>/export-aiken", "GET"),
     ("/api/quizzes/<quiz_id>/submit", "POST"),
     ("/api/quizzes/generate", "POST"),
     ("/api/recommendations/<student_id>", "GET"),
