@@ -44,6 +44,7 @@ export interface LearningMaterial {
   fileUrl?: string;
   fileSize?: string;
   extractedText: string;
+  topicTaxonomy?: string[];
   uploadedBy: string;
   uploaderRole: UserRole;
   uploaderId?: string;
@@ -132,6 +133,7 @@ export interface Quiz {
   reviewNotes?: string;
   assessmentPhase?: AssessmentPhase; // learning-impact instrumentation
   groupTag?: GroupTag | "";
+  topicTaxonomy?: string[]; // syllabus lessons used to tag questions
   createdAt: string;
 }
 
@@ -195,6 +197,31 @@ export interface PrePostReport {
   };
   perTopic: PrePostTopicGain[];
   studentGains: PrePostStudentGain[];
+  satisfaction?: {
+    count: number;
+    average: number;
+  };
+}
+
+export interface SatisfactionSummary {
+  count: number;
+  average: number;
+  distribution?: Record<string, number>;
+}
+
+export interface QuizItemAnalysis {
+  quizId: string;
+  quizTitle: string;
+  attemptCount: number;
+  items: Array<{
+    questionId: string;
+    question: string;
+    topicTag: string;
+    attemptCount: number;
+    pValue: number | null;
+    discrimination: number | null;
+    flags: Array<"too_hard" | "too_easy" | "low_discrimination">;
+  }>;
 }
 
 export interface QuizAnswerSubmission {
@@ -307,6 +334,8 @@ export interface StudentProgress {
   studentId: string;
   totalQuizzesTaken: number;
   averageScore: number;
+  learningLevel?: "Beginner" | "Intermediate" | "Advanced";
+  levelRule?: string;
   totalPersonalMaterialsUploaded: number;
   totalFlashcardDecksGenerated: number;
   topicPerformances: TopicPerformance[];

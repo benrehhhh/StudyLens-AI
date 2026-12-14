@@ -29,6 +29,7 @@ from models import (
     RefreshTokenModel,
     ReportModel,
     RoleModel,
+    SatisfactionResponseModel,
     StudentProgressModel,
     StudentSubjectModel,
     SubjectModel,
@@ -53,6 +54,7 @@ ALL_MODELS = [
     RefreshTokenModel,
     ReportModel,
     RoleModel,
+    SatisfactionResponseModel,
     StudentProgressModel,
     StudentSubjectModel,
     SubjectModel,
@@ -126,6 +128,7 @@ def run_startup_repairs(app):
         _purge_test_announcements()
         _ensure_demo_email_verified()
         _ensure_demo_passwords()
+        _dedupe_student_progress()
 
 
 def _mysql_ddl_type(column):
@@ -328,6 +331,41 @@ def _purge_test_announcements():
     except Exception as e:
         db.session.rollback()
         print("[Database] test announcement purge skipped:", e)
+
+
+def _dedupe_student_progress():
+    """Removes duplicate student_progress rows created by the old upsert bug.
+
+    The pre-fix submission handler generated a fresh ``progress_id`` and then
+    looked it up, so it always inserted a new row instead of updating. Keep the
+    newest row (by ``updated_at``) for each (student, subject) pair and delete
+    the rest. Idempotent and dialect-agnostic (dedupes in Python).
+    """
+    try:
+        rows = StudentProgressModel.query.all()
+    except Exception as e:
+        print("[Database] student_progress dedupe skipped:", e)
+        return
+
+    newest = {}
+    for row in rows:
+        key = (row.student_id, row.subject_id)
+        current = newest.get(key)
+        if current is None or str(row.updated_at or "") > str(current.updated_at or ""):
+            newest[key] = row
+
+    keep_ids = {row.progress_id for row in newest.values()}
+    duplicates = [row for row in rows if row.progress_id not in keep_ids]
+    if not duplicates:
+        return
+    try:
+        for row in duplicates:
+            db.session.delete(row)
+        db.session.commit()
+        print(f"[Database] removed {len(duplicates)} duplicate student_progress row(s)")
+    except Exception as e:
+        db.session.rollback()
+        print("[Database] student_progress dedupe skipped:", e)
 
 
 def _ensure_demo_passwords():

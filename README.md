@@ -68,6 +68,48 @@ StudyLens-AI/
 
 ---
 
+## 🧭 How Adaptivity & Assessment Quality Work
+
+**Rules-based adaptivity (explicit, not a buzzword):**
+- **Learner level** is derived from the average of each quiz's *latest* attempt:
+  `≥ 80% = Advanced`, `60–79% = Intermediate`, `< 60% = Beginner`. The level and a
+  plain-language `levelRule` are returned by `GET /api/progress/<student_id>`.
+- **Per-topic practice difficulty**: `accuracy < 50% → easy`, `50–74% → medium`,
+  `≥ 75% → hard`. A topic is considered mastered at **70%** accuracy.
+- `student_progress` stores one row per student per subject (repeated submissions
+  update it in place).
+
+**Syllabus topic taxonomy:** instructors can supply a list of lessons/topics for a
+material or quiz; the document's own outline (PDF bookmarks, DOCX headings, PPTX
+slide titles) is auto-detected and merged. Quiz questions are tagged to this list so
+strong/weak-topic analysis stays aligned with the syllabus instead of inventing
+labels per generation. Topic aggregation is case-insensitive.
+
+**Image / OCR handling:** photo and file uploads are transcribed by the vision model
+(handwriting included). The extract endpoint reports a `quality` flag
+(`ok` / `low_text` / `empty`) with an actionable message so students are told when a
+photo was too blurry and can retake it or paste the text.
+
+**Instructor review gate:** AI-generated course quizzes start `pending` and cannot be
+published until a teacher approves them. The deterministic review blocks missing or
+broken answer keys, duplicate options, and duplicate stems, and warns about skewed
+keys, missing topic tags, tags outside the taxonomy, and items whose answers share
+little wording with the source (an advisory hallucination signal).
+
+**Item analysis:** after submissions, instructors can view per-question **p-values**
+(share correct) and **point-biserial discrimination**, with flags for too-hard
+(`< 20%`), too-easy (`> 95%`), and low-separation items.
+
+**Learning impact & satisfaction:** pre-test / post-test / retention scores feed
+gain, normalized gain, and experimental-vs-control comparisons. Students can submit a
+1–5 satisfaction rating after a post-test, and the average is shown alongside the
+impact report.
+
+**Assessment export:** quizzes can be exported in **Aiken** format for direct import
+into Moodle and other LMSs.
+
+---
+
 ## 📋 Prerequisites
 
 - **Python**: v3.10 or higher

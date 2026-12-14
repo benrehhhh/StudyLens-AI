@@ -15,6 +15,7 @@ from groq_service import (
 )
 from lib.ai_content import _trim_preview
 from lib.constants import MAX_AI_FLASHCARDS, MAX_AI_QUESTIONS
+from lib.files import normalize_topic_taxonomy
 from lib.id import generate_id
 from lib.validation import _clamp_attempts, _clamp_count, _require_within_max, _reveal_answers
 from models.material import AIGeneratedContentModel, MaterialModel
@@ -36,6 +37,9 @@ def _build_generated_resource(mode, data, text_content, created_at):
     instructions = data.get("instructions") or ""
 
     if mode == "quiz":
+        topic_taxonomy = normalize_topic_taxonomy(
+            data.get("topicTaxonomy") or data.get("topics") or data.get("topicsList")
+        )
         quiz_counts = data.get("quizCounts")
         if not isinstance(quiz_counts, dict):
             quiz_counts = None
@@ -60,6 +64,7 @@ def _build_generated_resource(mode, data, text_content, created_at):
         questions = generate_quiz_with_groq(
             text_content, num_questions=num_questions, difficulty=difficulty, instructions=instructions,
             require_count=not explicit_count, quiz_counts=quiz_counts,
+            topic_taxonomy=topic_taxonomy,
         )
         ai_title = generate_title_with_groq("quiz", questions)
         quiz_title = data.get("title") or ai_title or f"AI Quiz: {_trim_preview(text_content)}..."
@@ -82,6 +87,7 @@ def _build_generated_resource(mode, data, text_content, created_at):
             "timeLimitMinutes": 15,
             "passPercentage": 70,
             "difficulty": difficulty,
+            "topicTaxonomy": topic_taxonomy,
             "createdAt": created_at,
             "titleExists": title_exists
         }
@@ -178,6 +184,9 @@ def _build_quiz_model(payload, data, saved_at):
         review_status="pending" if is_teacher_quiz else "not_required",
         assessment_phase=phase,
         group_tag=group_tag,
+        topic_taxonomy_json=json.dumps(
+            normalize_topic_taxonomy(payload.get("topicTaxonomy") or data.get("topicTaxonomy"))
+        ),
         created_at=payload.get("createdAt") or saved_at,
     )
 

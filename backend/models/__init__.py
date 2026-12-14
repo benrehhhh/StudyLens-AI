@@ -16,6 +16,7 @@ from models.material import (
 from models.progress import StudentProgressModel
 from models.quiz import QuizAttemptModel, QuizModel, QuizQuestionModel
 from models.report import ReportModel
+from models.satisfaction import SatisfactionResponseModel
 from models.subject import StudentSubjectModel, SubjectModel
 from models.user import RoleModel, UserModel
 
@@ -34,6 +35,7 @@ __all__ = [
     "QuizQuestionModel",
     "ReportModel",
     "RoleModel",
+    "SatisfactionResponseModel",
     "StudentProgressModel",
     "StudentSubjectModel",
     "SubjectModel",

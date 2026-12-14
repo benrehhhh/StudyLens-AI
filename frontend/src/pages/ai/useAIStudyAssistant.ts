@@ -58,6 +58,8 @@ export function useAIStudyAssistant({
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(initialWs.uploadedFileName || null);
   const [isUploadingFile, setIsUploadingFile] = useState<boolean>(false);
   const [uploadSuccessMsg, setUploadSuccessMsg] = useState<string | null>(hasCachedSource && initialWs.uploadedFileName ? `Restored extracted text from "${initialWs.uploadedFileName}".` : null);
+  const [uploadWarning, setUploadWarning] = useState<string | null>(null);
+  const [topicsInput, setTopicsInput] = useState<string>("");
 
   const [flashcardCount, setFlashcardCount] = useState<string>(initialWs.flashcardCount || "5");
   const [quizCounts, setQuizCounts] = useState<QuizCounts>({
@@ -257,6 +259,7 @@ export function useAIStudyAssistant({
     setUploadedFileName(file.name);
     setIsUploadingFile(true);
     setUploadSuccessMsg(null);
+    setUploadWarning(null);
     setErrorMsg(null);
 
     try {
@@ -276,11 +279,22 @@ export function useAIStudyAssistant({
 
       if (res.ok && data) {
         const extractedText = String((data as { text?: string }).text || "");
+        const quality = String((data as { quality?: string }).quality || "ok");
+        const qualityMessage = String((data as { message?: string }).message || "");
+        const outlineTopics = Array.isArray((data as { topics?: unknown }).topics)
+          ? ((data as { topics?: string[] }).topics || [])
+          : [];
+        if (outlineTopics.length && !topicsInput.trim()) {
+          setTopicsInput(outlineTopics.join(", "));
+        }
         if (!extractedText.trim()) {
-          setErrorMsg(`Could not extract any readable text from "${file.name}". Try pasting the content instead.`);
+          setErrorMsg(qualityMessage || `Could not extract any readable text from "${file.name}". Try a sharper image or paste the content instead.`);
           return;
         }
         setSourceText(extractedText);
+        if (quality !== "ok" || qualityMessage) {
+          setUploadWarning(qualityMessage || "Only a little text was readable from this file. Review the extracted text before generating.");
+        }
         setUploadSuccessMsg(`Extracted text from "${file.name}" — ready to generate. Nothing was saved to your materials.`);
       } else {
         const errDetail = String(data?.error || "Upload failed. Please check the server connection and try again.");
@@ -358,6 +372,7 @@ export function useAIStudyAssistant({
           userRole: currentUser?.role || "student",
           quizType: currentUser?.role === "teacher" ? "teacher" : "student",
           revealAnswers: genMode === "quiz" ? quizRevealAnswers : undefined,
+          topicTaxonomy: genMode === "quiz" && topicsInput.trim() ? topicsInput.trim() : undefined,
           difficulty: "medium",
         }),
         signal: controller.signal,
@@ -569,6 +584,9 @@ export function useAIStudyAssistant({
     isUploadingFile,
     uploadSuccessMsg,
     setUploadSuccessMsg,
+    uploadWarning,
+    topicsInput,
+    setTopicsInput,
     flashcardCount,
     setFlashcardCount,
     quizCounts,

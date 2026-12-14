@@ -397,6 +397,68 @@ def _topics_from_text(text, max_topics=4):
     return topics or ["Core Concepts"]
 
 
+def _normalize_taxonomy(value):
+    """Coerces a list or comma/newline string into a clean list of topic names."""
+    if isinstance(value, str):
+        parts = re.split(r"[,\n;]+", value)
+    elif isinstance(value, (list, tuple, set)):
+        parts = list(value)
+    else:
+        parts = []
+    cleaned, seen = [], set()
+    for part in parts:
+        name = " ".join(str(part or "").split()).strip(" .:-")
+        if not name or name.casefold() in seen:
+            continue
+        seen.add(name.casefold())
+        cleaned.append(name[:120])
+        if len(cleaned) >= 40:
+            break
+    return cleaned
+
+
+def _taxonomy_directive(taxonomy):
+    """Prompt fragment forcing topicTag values to come from the taxonomy list."""
+    if not taxonomy:
+        return ""
+    joined = "; ".join(taxonomy)
+    return (
+        "\n\nTOPIC TAGS (strict): Set every question's \"topicTag\" to EXACTLY one of "
+        f"these lessons/topics, spelled the same: [{joined}]. "
+        "Do NOT invent any other topic label."
+    )
+
+
+def _apply_taxonomy(questions, taxonomy):
+    """Canonicalizes question topicTag values against the taxonomy (case-insensitive).
+
+    Exact matches are rewritten to the taxonomy spelling; otherwise the entry with
+    the greatest word overlap is used. Questions with no plausible match keep their
+    tag so the review gate can flag them.
+    """
+    if not taxonomy:
+        return questions
+    canon = {t.casefold(): t for t in taxonomy}
+    for q in questions:
+        if not isinstance(q, dict):
+            continue
+        tag = str(q.get("topicTag") or "").strip()
+        key = tag.casefold()
+        if key in canon:
+            q["topicTag"] = canon[key]
+            continue
+        tag_tokens = set(re.findall(r"[a-z0-9]+", key))
+        best, best_score = None, 0
+        for topic in taxonomy:
+            tokens = set(re.findall(r"[a-z0-9]+", topic.casefold()))
+            score = len(tag_tokens & tokens)
+            if score > best_score:
+                best, best_score = topic, score
+        if best:
+            q["topicTag"] = best
+    return questions
+
+
 def _trim(text, max_len=120):
     text = (text or "").strip()
     return text if len(text) <= max_len else text[:max_len].rstrip() + "..."
@@ -514,7 +576,7 @@ def prompt_material_from_instructions(instructions):
     return _expand_prompt_material(prompt)
 
 
-def _build_quiz_fallback(text_content, num_questions, difficulty, context=None):
+def _build_quiz_fallback(text_content, num_questions, difficulty, context=None, topic_taxonomy=None):
     text_content = _expand_prompt_material(text_content)
     blooms_levels = ["Remembering", "Understanding", "Applying", "Analyzing", "Evaluating", "Creating"]
     stems = [
@@ -524,7 +586,7 @@ def _build_quiz_fallback(text_content, num_questions, difficulty, context=None):
         "Which statement correctly reflects the material?"
     ]
     sentences = _sentences(text_content) or [_trim(text_content) or "Review the key concepts of this material."]
-    topics = _topics_from_text(text_content)
+    topics = _normalize_taxonomy(topic_taxonomy) or _topics_from_text(text_content)
 
     # Existing question signatures so follow-up "add more" calls produce genuinely NEW
     # items: skip any (stem, fact) pair already used, and also avoid repeating a fact that
@@ -1385,7 +1447,7 @@ def _top_up_questions(qtype, target, text_content, difficulty, tickets):
     return items[:target]
 
 
-def _generate_composed_quiz(text_content, plan, difficulty, instructions, context):
+def _generate_composed_quiz(text_content, plan, difficulty, instructions, context, topic_taxonomy=None):
     """Generates a quiz composed of multiple question formats with exact counts.
 
     Each requested format is generated in its own small, type-specific AI batch whose
@@ -1394,7 +1456,7 @@ def _generate_composed_quiz(text_content, plan, difficulty, instructions, contex
     """
     order = list(plan.keys())
     generated = {t: [] for t in order}
-    system_prompt = _composition_system_prompt()
+    system_prompt = _composition_system_prompt() + _taxonomy_directive(_normalize_taxonomy(topic_taxonomy))
     request_no = 0
     offline_reason = ""
     for qtype in order:
@@ -1475,7 +1537,7 @@ def _normalize_quiz_counts(quiz_counts):
     return normalized
 
 
-def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficulty: str = "medium", instructions: str = "", context: list = None, require_count: bool = False, quiz_counts: dict = None) -> list:
+def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficulty: str = "medium", instructions: str = "", context: list = None, require_count: bool = False, quiz_counts: dict = None, topic_taxonomy=None) -> list:
     """
     Generates structured assessment questions classified strictly into Bloom's Taxonomy 6 cognitive levels:
 
@@ -1496,6 +1558,8 @@ def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficult
     """
     blooms_levels = ["Remembering", "Understanding", "Applying", "Analyzing", "Evaluating", "Creating"]
     context = context or []
+    taxonomy = _normalize_taxonomy(topic_taxonomy)
+    taxonomy_directive = _taxonomy_directive(taxonomy)
 
     # Auto-correct only genuinely misspelled quiz-type words in user's prompt text.
     # Do NOT touch correctly-spelled names like "multiple choice", "identification", "true/false".
@@ -1564,8 +1628,13 @@ def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficult
         explicit_order = [t for t in ("multiple_choice", "identification", "true_false") if t in explicit_counts]
         explicit_plan = _resolve_quiz_plan(explicit_order, explicit_counts)
         if explicit_plan:
-            composed = _generate_composed_quiz(text_content, explicit_plan, difficulty, instructions, context)
-            return _randomize_mc_correct_answer(_merge_context_and_new(context, composed, "q"))
+            composed = _generate_composed_quiz(
+                text_content, explicit_plan, difficulty, instructions, context, taxonomy
+            )
+            return _apply_taxonomy(
+                _randomize_mc_correct_answer(_merge_context_and_new(context, composed, "q")),
+                taxonomy,
+            )
 
     # Honor requested question formats. The instruction (Prompt box) is the primary
     # source; the raw source text is scanned too for mobile/prompt-only flows, but only
@@ -1583,8 +1652,13 @@ def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficult
         overall_count = _extract_overall_count(instructions) or _extract_overall_count(raw_text_content)
         plan = _resolve_quiz_plan(ordered_types, type_counts, overall_count)
         if plan:
-            composed = _generate_composed_quiz(text_content, plan, difficulty, instructions, context)
-            return _randomize_mc_correct_answer(_merge_context_and_new(context, composed, "q"))
+            composed = _generate_composed_quiz(
+                text_content, plan, difficulty, instructions, context, taxonomy
+            )
+            return _apply_taxonomy(
+                _randomize_mc_correct_answer(_merge_context_and_new(context, composed, "q")),
+                taxonomy,
+            )
 
     # No formats named: the prompt's overall count (e.g. "make 20 questions") sets the
     # total when present. If the prompt has neither a format nor a count, fall back to
@@ -1622,6 +1696,7 @@ def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficult
         "education theory, or generic test-taking concepts. The words used to describe a "
         "question format are NOT the subject of the questions. If the material lacks enough "
         "relevant content, generate fewer on-topic questions rather than off-topic ones."
+        f"{taxonomy_directive}"
     )
 
     chunks = _generation_chunks(text_content, 4000)
@@ -1665,8 +1740,13 @@ def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficult
                 parsed = _ai_json_call(prompt, system_prompt=system_prompt, temperature=0.5)
             except GroqOfflineError as e:
                 mark_offline_fallback(e.code or "OFFLINE_USED")
-                fallback_new = _build_quiz_fallback(text_content, num_questions, difficulty, context)
-                return _randomize_mc_correct_answer(_merge_context_and_new(context, fallback_new, "q"))
+                fallback_new = _build_quiz_fallback(
+                    text_content, num_questions, difficulty, context, taxonomy
+                )
+                return _apply_taxonomy(
+                    _randomize_mc_correct_answer(_merge_context_and_new(context, fallback_new, "q")),
+                    taxonomy,
+                )
             if isinstance(parsed, list) and parsed:
                 questions.extend(parsed)
                 added = True
@@ -1674,13 +1754,19 @@ def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficult
             break
 
     if len(questions) >= 1:
-        return _randomize_mc_correct_answer(_merge_context_and_new(context, questions[:num_questions], "q"))
+        return _apply_taxonomy(
+            _randomize_mc_correct_answer(_merge_context_and_new(context, questions[:num_questions], "q")),
+            taxonomy,
+        )
 
     # Degrade to content-derived questions grounded in the actual material.
     print("[Groq Quiz] Falling back to content-derived question generation.")
     mark_offline_fallback()
-    fallback_new = _build_quiz_fallback(text_content, num_questions, difficulty, context)
-    return _randomize_mc_correct_answer(_merge_context_and_new(context, fallback_new, "q"))
+    fallback_new = _build_quiz_fallback(text_content, num_questions, difficulty, context, taxonomy)
+    return _apply_taxonomy(
+        _randomize_mc_correct_answer(_merge_context_and_new(context, fallback_new, "q")),
+        taxonomy,
+    )
 
 
 def generate_flashcards_with_groq(text_content: str, count: int = 5, instructions: str = "", context: list = None) -> list:

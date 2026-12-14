@@ -11,6 +11,7 @@ import { DeleteQuizModal } from "./assessment/DeleteQuizModal";
 import { EditQuizModal } from "./assessment/EditQuizModal";
 import { QuizPreviewModal } from "./assessment/QuizPreviewModal";
 import { ReviewQuizModal } from "./assessment/ReviewQuizModal";
+import { SatisfactionPrompt } from "./assessment/SatisfactionPrompt";
 import { useAssessmentPage } from "./assessment/useAssessmentPage";
 import { authFetch } from "../../utils/authFetch";
 
@@ -23,6 +24,7 @@ interface AssessmentPageProps {
 
 export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) => {
   const assessment = useAssessmentPage();
+  const [satisfactionDismissed, setSatisfactionDismissed] = useState<string | null>(null);
   const {
     currentUser,
     canManageCourseQuizzes,
@@ -76,6 +78,8 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
     setEditAssessmentPhase,
     editGroupTag,
     setEditGroupTag,
+    editTopics,
+    setEditTopics,
     reviewQuiz,
     reviewNotice,
     isReviewing,
@@ -217,20 +221,31 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
 
       {/* 2. COMPLETED ATTEMPT RESULTS VIEW */}
       {completedAttempt && (
-        <CompletedAttemptView
-          completedAttempt={completedAttempt}
-          activeQuiz={activeQuiz!}
-          returnTo={returnTo}
-          onBack={() => {
-            if (returnTo) {
-              navigate(decodeURIComponent(returnTo));
-              return;
-            }
-            setActiveQuiz(null);
-            setCompletedAttempt(null);
-            setSubmitError(null);
-          }}
-        />
+        <div className="space-y-4">
+          {activeQuiz &&
+            currentUser?.role === "student" &&
+            activeQuiz.assessmentPhase === "post_test" &&
+            satisfactionDismissed !== activeQuiz.id && (
+              <SatisfactionPrompt
+                quiz={activeQuiz}
+                onClose={() => setSatisfactionDismissed(activeQuiz.id)}
+              />
+            )}
+          <CompletedAttemptView
+            completedAttempt={completedAttempt}
+            activeQuiz={activeQuiz!}
+            returnTo={returnTo}
+            onBack={() => {
+              if (returnTo) {
+                navigate(decodeURIComponent(returnTo));
+                return;
+              }
+              setActiveQuiz(null);
+              setCompletedAttempt(null);
+              setSubmitError(null);
+            }}
+          />
+        </div>
       )}
 
       {/* 3. CATALOG OF QUIZZES & ASSESSMENT TYPES */}
@@ -332,6 +347,8 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
           setEditAssessmentPhase={setEditAssessmentPhase}
           editGroupTag={editGroupTag}
           setEditGroupTag={setEditGroupTag}
+          editTopics={editTopics}
+          setEditTopics={setEditTopics}
           editQuestions={editQuestions}
           setEditQuestions={setEditQuestions}
           editQuestionListRef={editQuestionListRef}

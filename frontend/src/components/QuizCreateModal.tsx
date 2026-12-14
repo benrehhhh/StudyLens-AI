@@ -121,6 +121,7 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
   );
   const [timeLimit, setTimeLimit] = useState(quizToEdit?.timeLimitMinutes || 15);
   const [topicTag, setTopicTag] = useState("");
+  const [topics, setTopics] = useState((quizToEdit?.topicTaxonomy || []).join(", "));
   const [limitAttempts, setLimitAttempts] = useState((quizToEdit?.attemptsAllowed || 0) > 0);
   const [attempts, setAttempts] = useState(quizToEdit?.attemptsAllowed || 3);
   const [revealAnswers, setRevealAnswers] = useState(quizToEdit ? quizToEdit.revealAnswers !== false : true);
@@ -359,6 +360,7 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
         deadline: deadline ? new Date(deadline).toISOString() : null,
         assessmentPhase: isPractice ? "practice" : assessmentPhase,
         groupTag: isPractice ? "" : groupTag,
+        topicTaxonomy: topics.trim() || undefined,
       };
 
       if (!isPractice) {
@@ -663,6 +665,28 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
                     Tag which class received the AI intervention for an honest comparison.
                   </p>
                 </div>
+              </div>
+            )}
+
+            {/* Row 3c: Syllabus topic taxonomy (teacher/course quizzes only) */}
+            {scope === "teacher" && (
+              <div>
+                <label className="block font-bold text-foreground mb-1 text-xs">
+                  Topics / Lessons <span className="font-normal text-muted-foreground">(optional)</span>
+                </label>
+                <textarea
+                  value={topics}
+                  onChange={(e) => {
+                    setTopics(e.target.value);
+                    markDirty();
+                  }}
+                  rows={2}
+                  placeholder="e.g. Cell Structure, Photosynthesis, Mitosis"
+                  className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary resize-y"
+                />
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Comma or newline separated. Question tags are matched to these lessons so strong/weak analysis stays syllabus-aligned.
+                </p>
               </div>
             )}
 

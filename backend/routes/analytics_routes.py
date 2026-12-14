@@ -3,8 +3,11 @@
 from flask import Blueprint
 
 from controllers.analytics_controller import (
+    create_satisfaction_response,
     get_admin_analytics,
     get_pre_post_analytics,
+    get_quiz_item_analysis,
+    get_satisfaction_summary,
     get_student_progress,
     get_student_recommendations,
     get_teacher_analytics,
@@ -42,3 +45,21 @@ def get_admin_analytics_route():
 @require_auth
 def get_pre_post_analytics_route(subject_id):
     return get_pre_post_analytics(subject_id)
+
+
+@bp.route("/api/analytics/quizzes/<quiz_id>/item-analysis", methods=["GET"])
+@require_auth
+def get_quiz_item_analysis_route(quiz_id):
+    return get_quiz_item_analysis(quiz_id)
+
+
+@bp.route("/api/satisfaction", methods=["POST"])
+@require_auth
+def create_satisfaction_response_route():
+    return create_satisfaction_response()
+
+
+@bp.route("/api/analytics/satisfaction/<subject_id>", methods=["GET"])
+@require_auth
+def get_satisfaction_summary_route(subject_id):
+    return get_satisfaction_summary(subject_id)

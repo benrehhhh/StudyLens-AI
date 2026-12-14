@@ -35,6 +35,8 @@ interface EditQuizModalProps {
   setEditAssessmentPhase: (value: AssessmentPhase) => void;
   editGroupTag: GroupTag | "";
   setEditGroupTag: (value: GroupTag | "") => void;
+  editTopics: string;
+  setEditTopics: (value: string) => void;
   editQuestions: QuizQuestion[];
   setEditQuestions: (questions: QuizQuestion[]) => void;
   editQuestionListRef: RefObject<HTMLDivElement | null>;
@@ -76,6 +78,8 @@ export function EditQuizModal({
   setEditAssessmentPhase,
   editGroupTag,
   setEditGroupTag,
+  editTopics,
+  setEditTopics,
   editQuestions = [],
   setEditQuestions,
   editQuestionListRef,
@@ -229,6 +233,27 @@ export function EditQuizModal({
                   <option value="control">Control (baseline)</option>
                 </select>
               </div>
+            </div>
+          )}
+
+          {editQuizType === "teacher" && (
+            <div>
+              <label className="block font-bold text-foreground mb-1">
+                Topics / Lessons <span className="font-normal text-muted-foreground">(optional)</span>
+              </label>
+              <textarea
+                value={editTopics}
+                onChange={(e) => {
+                  setEditTopics(e.target.value);
+                  markEditDirty();
+                }}
+                rows={2}
+                placeholder="e.g. Cell Structure, Photosynthesis, Mitosis"
+                className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary resize-y"
+              />
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Comma or newline separated. Keep question tags aligned with these lessons.
+              </p>
             </div>
           )}
 

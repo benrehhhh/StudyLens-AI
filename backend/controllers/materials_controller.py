@@ -2,6 +2,7 @@
 
 import datetime
 import io
+import json
 import mimetypes
 import os
 import re
@@ -18,7 +19,14 @@ from db import session as db_session
 from db.session import _commit_or_warn
 from extensions import db
 from lib.auth import resolve_material_viewer
-from lib.files import _clean_extracted_text, _delete_local_upload, _extract_text_from_file
+from lib.files import (
+    _clean_extracted_text,
+    _delete_local_upload,
+    _extract_text_from_file,
+    extract_text_with_quality,
+    extract_topic_outline,
+    merge_topic_taxonomy,
+)
 from lib.material_view_token import (
     VIEW_TOKEN_TTL_SECONDS,
     issue_material_view_token,
@@ -463,18 +471,38 @@ def extract_material_text():
     if rate_err:
         return rate_err
     extracted = ""
+    quality = "ok"
+    message = ""
+    topics = []
     if file:
         filename = file.filename or "note.txt"
         ext = os.path.splitext(filename)[1].replace(".", "").lower() or "txt"
         if ext == "doc":
             ext = "docx"
+        file_bytes = file.read()
         try:
-            extracted = _extract_text_from_file(file.read(), ext)
+            result = extract_text_with_quality(file_bytes, ext)
         except Exception:
-            extracted = ""
+            result = {"text": "", "quality": "empty",
+                      "message": "We couldn't read this file. Try a sharper image or paste the text."}
+        extracted = result.get("text") or ""
+        quality = result.get("quality") or "ok"
+        message = result.get("message") or ""
+        try:
+            topics = extract_topic_outline(file_bytes, ext)
+        except Exception:
+            topics = []
     if not extracted and text_input:
         extracted = _clean_extracted_text(text_input)
-    return jsonify({"text": extracted or "", "fileName": (file.filename if file else None)}), 200
+        quality = "ok"
+        message = ""
+    return jsonify({
+        "text": extracted or "",
+        "fileName": (file.filename if file else None),
+        "quality": quality,
+        "message": message,
+        "topics": topics,
+    }), 200
 
 
 def upload_material():
@@ -544,6 +572,17 @@ def upload_material():
     if not extracted_text:
         extracted_text = _clean_extracted_text(f"{title}. {description}")
 
+    # Topic taxonomy: the instructor's list takes priority, and the document's own
+    # outline (PDF bookmarks / DOCX headings / PPTX titles) fills in the rest.
+    instructor_topics = request.form.get("topics") or request.form.get("topicTaxonomy") or ""
+    auto_topics = []
+    if file_bytes:
+        try:
+            auto_topics = extract_topic_outline(file_bytes, file_ext)
+        except Exception:
+            auto_topics = []
+    topic_taxonomy = merge_topic_taxonomy(instructor_topics, auto_topics)
+
     new_mat = MaterialModel(
         material_id=generate_id("mat"),
         subject_id=subject_id,
@@ -554,6 +593,7 @@ def upload_material():
         file_type=file_ext,
         file_size=file_size,
         extracted_text=extracted_text,
+        topic_taxonomy_json=json.dumps(topic_taxonomy) if topic_taxonomy else None,
         uploaded_at=datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
         material_type=material_type,
         uploaded_by=uploaded_by,

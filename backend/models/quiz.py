@@ -120,7 +120,17 @@ class QuizModel(db.Model):
     # optional experimental/control tag for comparing a class against a baseline.
     assessment_phase = db.Column(db.String(20), nullable=False, default="practice")
     group_tag = db.Column(db.String(20), nullable=True)
+    # Ordered lesson/topic names used to tag this quiz's questions. Mirrors the
+    # source material's taxonomy so analytics stay syllabus-aligned.
+    topic_taxonomy_json = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.String(64), nullable=False)
+
+    def _topic_taxonomy(self):
+        try:
+            value = json.loads(self.topic_taxonomy_json) if self.topic_taxonomy_json else []
+        except Exception:
+            value = []
+        return value if isinstance(value, list) else []
 
     def to_dict(self):
         qs = _quiz_questions_for(self.quiz_id)
@@ -157,6 +167,7 @@ class QuizModel(db.Model):
             "reviewNotes": self.review_notes or "",
             "assessmentPhase": self.assessment_phase or "practice",
             "groupTag": self.group_tag or "",
+            "topicTaxonomy": self._topic_taxonomy(),
             "createdAt": self.created_at or ""
         }
 

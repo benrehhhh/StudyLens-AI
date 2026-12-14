@@ -98,6 +98,7 @@ export function useAssessmentPage() {
   const [editQuestionsPerPage, setEditQuestionsPerPage] = useState<number>(DEFAULT_QUESTIONS_PER_PAGE);
   const [editAssessmentPhase, setEditAssessmentPhase] = useState<AssessmentPhase>("practice");
   const [editGroupTag, setEditGroupTag] = useState<GroupTag | "">("");
+  const [editTopics, setEditTopics] = useState("");
   const [editQuestions, setEditQuestions] = useState<QuizQuestion[]>([]);
 
   // Instructor review gate (AI-generated quizzes must be approved before publishing).
@@ -543,6 +544,7 @@ export function useAssessmentPage() {
     setEditQuestionsPerPage(quiz.questionsPerPage || DEFAULT_QUESTIONS_PER_PAGE);
     setEditAssessmentPhase(quiz.assessmentPhase || "practice");
     setEditGroupTag(quiz.groupTag || "");
+    setEditTopics((quiz.topicTaxonomy || []).join(", "));
     setEditQuestions((quiz.questions || []).map(normalizeQuestionForEdit));
   };
 
@@ -583,6 +585,7 @@ export function useAssessmentPage() {
           deadline: editDeadline ? new Date(editDeadline).toISOString() : null,
           assessmentPhase: editAssessmentPhase,
           groupTag: editGroupTag,
+          topicTaxonomy: editTopics.trim() || undefined,
           questions: editQuestions,
         }),
       });
@@ -910,10 +913,12 @@ export function useAssessmentPage() {
     setEditLayoutMode,
     editQuestionsPerPage,
     setEditQuestionsPerPage,
-    editAssessmentPhase,
-    setEditAssessmentPhase,
-    editGroupTag,
-    setEditGroupTag,
+  editAssessmentPhase,
+  setEditAssessmentPhase,
+  editGroupTag,
+  setEditGroupTag,
+  editTopics,
+  setEditTopics,
     reviewQuiz,
     reviewNotice,
     isReviewing,

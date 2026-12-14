@@ -1,7 +1,6 @@
 import {
   AlertCircle,
   BookOpen,
-  Camera,
   Check,
   CheckCircle2,
   CheckSquare,
@@ -39,6 +38,9 @@ export function AiInputsPanel({ assistant }: { assistant: AIStudyAssistantContro
     isUploadingFile,
     uploadSuccessMsg,
     setUploadSuccessMsg,
+    uploadWarning,
+    topicsInput,
+    setTopicsInput,
     flashcardCount,
     setFlashcardCount,
     quizCounts,
@@ -130,6 +132,8 @@ export function AiInputsPanel({ assistant }: { assistant: AIStudyAssistantContro
                     setUploadedFile(null);
                     setUploadedFileName(null);
                     setUploadSuccessMsg(null);
+                    setUploadWarning(null);
+                    setTopicsInput("");
                     setSourceText("");
                     setSelectedMaterialId("");
                   }}
@@ -142,6 +146,13 @@ export function AiInputsPanel({ assistant }: { assistant: AIStudyAssistantContro
             </div>
           ) : null}
         </div>
+
+        {uploadWarning && !isUploadingFile && (
+          <div className="p-3 bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 rounded-xl text-[11px] font-semibold flex items-start space-x-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{uploadWarning}</span>
+          </div>
+        )}
 
         {sourceText && !isUploadingFile && (
           <details className="rounded-xl border border-border bg-muted/20 p-2.5">
@@ -219,6 +230,25 @@ export function AiInputsPanel({ assistant }: { assistant: AIStudyAssistantContro
           </div>
         )}
 
+        {mode === "quiz" && (
+          <div>
+            <label className="block font-semibold text-foreground mb-1">
+              Topics / Lessons <span className="font-normal text-muted-foreground">(optional)</span>
+            </label>
+            <textarea
+              value={topicsInput}
+              onChange={(e) => setTopicsInput(e.target.value)}
+              rows={2}
+              placeholder="e.g. Cell Structure, Photosynthesis, Mitosis"
+              className="w-full px-3 py-2 border border-border bg-muted/40 rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-y"
+            />
+            <p className="text-[11px] text-muted-foreground mt-1">
+              Separate with commas or new lines. Questions are tagged to these lessons so strong/weak analysis matches your syllabus.
+              Auto-filled from a file's outline when available.
+            </p>
+          </div>
+        )}
+
         <div>
           <label className="block font-semibold text-foreground mb-1">Prompt</label>
           <div className="flex items-stretch gap-2">
@@ -239,20 +269,6 @@ export function AiInputsPanel({ assistant }: { assistant: AIStudyAssistantContro
                     <input
                       type="file"
                       accept=".pdf,.docx,.pptx,.txt,.png,.jpg,.jpeg"
-                      onChange={(e) => {
-                        setShowAttachMenu(false);
-                        handleDirectFileUpload(e);
-                      }}
-                      className="hidden"
-                    />
-                  </label>
-                  <label className="flex items-center space-x-2 px-3 py-2 rounded-lg hover:bg-muted cursor-pointer transition-all font-semibold text-foreground">
-                    <Camera className="w-4 h-4 text-primary" />
-                    <span>Take Photo of Notes</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
                       onChange={(e) => {
                         setShowAttachMenu(false);
                         handleDirectFileUpload(e);

@@ -7,7 +7,7 @@ import { authFetch } from "../../utils/authFetch";
 import { CardDetailModal } from "../../components/CardDetailModal";
 import { ChartGradientDefs } from "../../utils/chartTheme";
 import { chartTooltipProps, BRAND_BAR_FILL } from "../../utils/chartThemeConstants";
-import type { PrePostReport } from "../../types";
+import type { PrePostReport, QuizItemAnalysis } from "../../types";
 
 interface AtRiskStudent {
   id: string;
@@ -54,6 +54,11 @@ export const TeacherAnalyticsPage: React.FC = () => {
   const [impact, setImpact] = useState<PrePostReport | null>(null);
   const [impactLoading, setImpactLoading] = useState(false);
   const [impactError, setImpactError] = useState<string | null>(null);
+  const [quizOptions, setQuizOptions] = useState<Array<{ id: string; title: string }>>([]);
+  const [analysisQuizId, setAnalysisQuizId] = useState("");
+  const [itemAnalysis, setItemAnalysis] = useState<QuizItemAnalysis | null>(null);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
 
   const fetchAnalytics = useCallback(async () => {
     if (!currentUser?.id) return;
@@ -112,6 +117,58 @@ export const TeacherAnalyticsPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (impactSubjectId) fetchImpact(impactSubjectId);
   }, [impactSubjectId, fetchImpact]);
+
+  useEffect(() => {
+    if (!impactSubjectId) return;
+    let cancelled = false;
+    authFetch("/api/quizzes")
+      .then(async (res) => {
+        if (!res.ok) return;
+        const list = await res.json().catch(() => []);
+        if (cancelled) return;
+        const filtered = (Array.isArray(list) ? list : [])
+          .filter((q: { subjectId?: string }) => q.subjectId === impactSubjectId)
+          .map((q: { id: string; title: string }) => ({ id: q.id, title: q.title }));
+        setQuizOptions(filtered);
+        setAnalysisQuizId("");
+        setItemAnalysis(null);
+        setAnalysisError(null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [impactSubjectId]);
+
+  useEffect(() => {
+    if (!analysisQuizId) return;
+    let cancelled = false;
+    const run = async () => {
+      setAnalysisLoading(true);
+      setAnalysisError(null);
+      try {
+        const res = await authFetch(
+          `/api/analytics/quizzes/${encodeURIComponent(analysisQuizId)}/item-analysis`
+        );
+        const data = await res.json().catch(() => null);
+        if (cancelled) return;
+        if (!res.ok) {
+          setAnalysisError(data?.error || "Could not load item analysis.");
+          setItemAnalysis(null);
+        } else {
+          setItemAnalysis(data);
+        }
+      } catch {
+        if (!cancelled) setAnalysisError("Could not reach the analytics service.");
+      } finally {
+        if (!cancelled) setAnalysisLoading(false);
+      }
+    };
+    run();
+    return () => {
+      cancelled = true;
+    };
+  }, [analysisQuizId]);
 
   const t = analytics?.totals;
   const chartData = (analytics?.subjects ?? []).map((s) => ({
@@ -359,6 +416,22 @@ export const TeacherAnalyticsPage: React.FC = () => {
                     </div>
                   </div>
 
+                  <div className="bg-muted/20 border border-border rounded-xl p-3">
+                    <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Student satisfaction</p>
+                    {impact.satisfaction && impact.satisfaction.count > 0 ? (
+                      <>
+                        <p className="text-lg font-black text-foreground tabular-nums">
+                          {impact.satisfaction.average} / 5
+                        </p>
+                        <p className="text-[10px] text-muted-foreground">
+                          {impact.satisfaction.count} response(s) after assessments
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-[11px] text-muted-foreground mt-1">No rating responses yet.</p>
+                    )}
+                  </div>
+
                   {impact.perTopic.filter((row) => row.gain !== null).length > 0 && (
                     <div className="space-y-1.5">
                       <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Topic gains</p>
@@ -384,6 +457,91 @@ export const TeacherAnalyticsPage: React.FC = () => {
                     </div>
                   )}
                 </>
+              )}
+            </div>
+          )}
+
+          {/* Item analysis (per-question difficulty and discrimination) */}
+          {analytics && quizOptions.length > 0 && (
+            <div className="bg-card p-6 rounded-2xl border border-border shadow-xs space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <BarChart2 className="w-4 h-4 text-primary" />
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground">Item Analysis</h3>
+                    <p className="text-[11px] text-muted-foreground">
+                      Flags questions that are too hard, too easy, or fail to separate strong from weak learners.
+                    </p>
+                  </div>
+                </div>
+                <select
+                  value={analysisQuizId}
+                  onChange={(e) => setAnalysisQuizId(e.target.value)}
+                  className="px-3 py-1.5 bg-muted/30 border border-border rounded-xl text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                >
+                  <option value="">Select a quiz…</option>
+                  {quizOptions.map((q) => (
+                    <option key={q.id} value={q.id}>{q.title}</option>
+                  ))}
+                </select>
+              </div>
+
+              {analysisLoading ? (
+                <p className="text-xs text-muted-foreground">Loading item analysis…</p>
+              ) : analysisError ? (
+                <p className="text-xs text-rose-600">{analysisError}</p>
+              ) : !itemAnalysis ? (
+                <p className="text-xs text-muted-foreground bg-muted/30 border border-border rounded-xl p-3">
+                  Choose a quiz to see per-question difficulty and discrimination.
+                </p>
+              ) : itemAnalysis.attemptCount === 0 ? (
+                <p className="text-xs text-muted-foreground bg-muted/30 border border-border rounded-xl p-3">
+                  No attempts yet. Item statistics appear once students submit this quiz.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[11px]">
+                    <thead>
+                      <tr className="text-left text-muted-foreground">
+                        <th className="py-1.5 pr-3 font-semibold">Question</th>
+                        <th className="py-1.5 pr-3 font-semibold">Topic</th>
+                        <th className="py-1.5 pr-3 font-semibold text-right">Correct %</th>
+                        <th className="py-1.5 pr-3 font-semibold text-right">Discrimination</th>
+                        <th className="py-1.5 font-semibold">Flags</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {itemAnalysis.items.map((item) => (
+                        <tr key={item.questionId} className="border-t border-border align-top">
+                          <td className="py-1.5 pr-3 text-foreground max-w-[280px]">{item.question}</td>
+                          <td className="py-1.5 pr-3 text-muted-foreground">{item.topicTag}</td>
+                          <td className="py-1.5 pr-3 text-right tabular-nums text-foreground">
+                            {item.pValue === null ? "—" : `${item.pValue}%`}
+                          </td>
+                          <td className="py-1.5 pr-3 text-right tabular-nums text-foreground">
+                            {item.discrimination === null ? "—" : item.discrimination.toFixed(2)}
+                          </td>
+                          <td className="py-1.5">
+                            {item.flags.length === 0 ? (
+                              <span className="text-muted-foreground">OK</span>
+                            ) : (
+                              <span className="flex flex-wrap gap-1">
+                                {item.flags.map((flag) => (
+                                  <span
+                                    key={flag}
+                                    className="rounded-full px-2 py-0.5 font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                                  >
+                                    {flag === "too_hard" ? "Too hard" : flag === "too_easy" ? "Too easy" : "Low separation"}
+                                  </span>
+                                ))}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           )}

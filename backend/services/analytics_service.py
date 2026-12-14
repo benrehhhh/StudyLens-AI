@@ -10,6 +10,7 @@ from models import (
     MaterialModel,
     QuizAttemptModel,
     QuizModel,
+    SatisfactionResponseModel,
     StudentProgressModel,
 )
 
@@ -60,36 +61,51 @@ def _build_student_learning_profile(student_id, subject_id=None):
     return profile
 
 
+def _clean_topic(topic):
+    """Canonical single-spaced topic label (empty/generic falls back)."""
+    return " ".join(str(topic or "").split()).strip() or "General Concepts"
+
+
 def _quiz_topic_index():
     """topicTag lookup from questionId using all persisted quizzes."""
     index = {}
     for qz in QuizModel.query.all():
         try:
             for q in json.loads(qz.questions_json):
-                index[str(q.get("id"))] = q.get("topicTag") or "General Concepts"
+                index[str(q.get("id"))] = _clean_topic(q.get("topicTag"))
         except Exception:
             continue
     return index
 
 
 def _aggregate_topic_performance(attempts):
-    """topic -> {total, correct, accuracyPercentage} from persisted quiz attempts."""
+    """topic -> {total, correct, accuracyPercentage} from persisted quiz attempts.
+
+    Topics are merged case-insensitively ("Cell Biology" and "cell biology" are the
+    same topic) and displayed using the first spelling encountered, so strong/weak
+    analysis is not fragmented by casing or whitespace differences.
+    """
     topic_index = _quiz_topic_index()
     topic_map = {}
+    display = {}
     for att in attempts:
         try:
             answers = json.loads(att.answers_json)
         except Exception:
             answers = []
         for ans in answers:
-            topic = topic_index.get(str(ans.get("questionId")), "General Concepts")
-            entry = topic_map.setdefault(topic, {"total": 0, "correct": 0})
+            topic = _clean_topic(topic_index.get(str(ans.get("questionId")), "General Concepts"))
+            key = topic.casefold()
+            display.setdefault(key, topic)
+            entry = topic_map.setdefault(key, {"total": 0, "correct": 0})
             entry["total"] += 1
             if ans.get("isCorrect"):
                 entry["correct"] += 1
-    for t, d in topic_map.items():
-        d["accuracyPercentage"] = round((d["correct"] / d["total"]) * 100) if d["total"] else 0
-    return topic_map
+    result = {}
+    for key, entry in topic_map.items():
+        entry["accuracyPercentage"] = round((entry["correct"] / entry["total"]) * 100) if entry["total"] else 0
+        result[display[key]] = entry
+    return result
 
 
 _IMPACT_PHASES = ("pre_test", "post_test", "retention")
@@ -238,6 +254,11 @@ def _build_pre_post_report(subject_id):
 
     effect = groups["experimental"]["meanGain"] - groups["control"]["meanGain"]
 
+    satisfaction_ratings = [
+        row.rating for row in SatisfactionResponseModel.query.filter_by(subject_id=subject_id).all()
+        if isinstance(row.rating, int)
+    ]
+
     return {
         "subjectId": subject_id,
         "totals": {
@@ -263,6 +284,11 @@ def _build_pre_post_report(subject_id):
         },
         "perTopic": per_topic,
         "studentGains": sorted(student_gains, key=lambda row: row["gain"], reverse=True),
+        "satisfaction": {
+            "count": len(satisfaction_ratings),
+            "average": round(sum(satisfaction_ratings) / len(satisfaction_ratings), 2)
+            if satisfaction_ratings else 0.0,
+        },
     }
 
 
@@ -394,3 +420,99 @@ def _accuracy_before_latest_tagged_attempt(attempts, topic):
             stats = _aggregate_topic_performance(earlier).get(topic)
             return stats.get("accuracyPercentage") if stats else None
     return None
+
+
+def _pearson(xs, ys):
+    """Pearson correlation of two equal-length numeric lists (0 when undefined)."""
+    n = len(xs)
+    if n < 2 or n != len(ys):
+        return None
+    mean_x = sum(xs) / n
+    mean_y = sum(ys) / n
+    cov = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
+    var_x = sum((x - mean_x) ** 2 for x in xs)
+    var_y = sum((y - mean_y) ** 2 for y in ys)
+    if var_x <= 0 or var_y <= 0:
+        return 0.0
+    return cov / ((var_x * var_y) ** 0.5)
+
+
+def build_item_analysis(quiz_id):
+    """Per-question difficulty/quality stats for one quiz.
+
+    For each item: the p-value (share of attempts answered correctly) and the
+    point-biserial discrimination (correlation of item correctness with overall
+    quiz score). Items are flagged when they are too hard (p < 0.2), too easy
+    (p > 0.95, possibly trivial), or show low discrimination (r < 0.1 with at
+    least 5 attempts), which often signals an ambiguous or mis-keyed question.
+    """
+    quiz = db.session.get(QuizModel, quiz_id)
+    if quiz is None:
+        return None
+    try:
+        questions = json.loads(quiz.questions_json or "[]")
+    except Exception:
+        questions = []
+
+    attempts = QuizAttemptModel.query.filter_by(quiz_id=quiz_id).all()
+    per_attempt = []
+    for attempt in attempts:
+        try:
+            answers = json.loads(attempt.answers_json or "[]")
+        except Exception:
+            answers = []
+        correctness = {}
+        for answer in answers:
+            if not isinstance(answer, dict):
+                continue
+            qid = str(answer.get("questionId"))
+            if qid not in correctness:
+                correctness[qid] = bool(answer.get("isCorrect"))
+        per_attempt.append((float(attempt.percentage or 0), correctness, answers))
+
+    items = []
+    for index, question in enumerate(questions):
+        if not isinstance(question, dict):
+            continue
+        qid = str(question.get("id"))
+        xs, ys = [], []
+        for percentage, correctness, answers in per_attempt:
+            got = correctness.get(qid)
+            if got is None and index < len(answers) and isinstance(answers[index], dict):
+                got = bool(answers[index].get("isCorrect"))
+            if got is None:
+                continue
+            xs.append(1.0 if got else 0.0)
+            ys.append(percentage)
+
+        n = len(xs)
+        p_value = round((sum(xs) / n) * 100, 1) if n else None
+        discrimination = _pearson(xs, ys) if n >= 2 else None
+        if discrimination is not None:
+            discrimination = round(discrimination, 3)
+
+        flags = []
+        if p_value is not None:
+            if p_value < 20:
+                flags.append("too_hard")
+            elif p_value > 95:
+                flags.append("too_easy")
+        if discrimination is not None and n >= 5 and discrimination < 0.1:
+            flags.append("low_discrimination")
+
+        items.append({
+            "questionId": qid,
+            "question": " ".join(str(question.get("question") or "").split())[:160],
+            "topicTag": question.get("topicTag") or "General Concepts",
+            "attemptCount": n,
+            "pValue": p_value,
+            "discrimination": discrimination,
+            "flags": flags,
+        })
+
+    return {
+        "quizId": quiz.quiz_id,
+        "quizTitle": quiz.title,
+        "attemptCount": len(attempts),
+        "items": items,
+    }

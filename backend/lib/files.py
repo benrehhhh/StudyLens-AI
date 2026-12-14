@@ -2,6 +2,7 @@
 
 import io
 import os
+import re
 
 from config import MAX_EXTRACT_PAGES, _UPLOADS_DIR
 from groq_service import IMAGE_EXTENSIONS, describe_image_with_groq
@@ -17,6 +18,130 @@ def _clean_extracted_text(text):
     while "\n\n\n" in text:
         text = text.replace("\n\n\n", "\n\n")
     return text[:12000].strip()
+
+
+_MAX_TOPIC_ITEMS = 40
+
+
+def _clean_topic_list(items):
+    """Trims, de-duplicates (case-insensitive) and caps a list of topic names."""
+    cleaned = []
+    seen = set()
+    for item in items or []:
+        name = " ".join(str(item or "").split()).strip(" .:-")
+        if not name:
+            continue
+        key = name.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        cleaned.append(name[:120])
+        if len(cleaned) >= _MAX_TOPIC_ITEMS:
+            break
+    return cleaned
+
+
+def normalize_topic_taxonomy(value):
+    """Coerces a comma/newline string or list into a clean topic-name list."""
+    if isinstance(value, str):
+        parts = re.split(r"[,\n;]+", value)
+    elif isinstance(value, (list, tuple, set)):
+        parts = list(value)
+    else:
+        parts = []
+    return _clean_topic_list(parts)
+
+
+def merge_topic_taxonomy(*sources):
+    """Merges multiple taxonomy sources in priority order (earlier wins)."""
+    merged = []
+    for source in sources:
+        merged.extend(normalize_topic_taxonomy(source))
+    return _clean_topic_list(merged)
+
+
+def extract_topic_outline(file_bytes, ext):
+    """Derives a lesson/topic list from a document's own structure.
+
+    PDF bookmark outlines, DOCX headings, PPTX slide titles, and Markdown
+    headings are used. Returns an empty list when the file has no outline; this
+    is best-effort and never raises.
+    """
+    ext = (ext or "").lower()
+    topics = []
+    try:
+        if ext == "pdf":
+            from pypdf import PdfReader
+            reader = PdfReader(io.BytesIO(file_bytes))
+
+            def walk(items):
+                for item in items or []:
+                    if isinstance(item, list):
+                        walk(item)
+                    else:
+                        title = getattr(item, "title", None)
+                        if title:
+                            topics.append(title)
+
+            try:
+                walk(reader.outline)
+            except Exception:
+                pass
+        elif ext in ("docx", "doc"):
+            from docx import Document
+            doc = Document(io.BytesIO(file_bytes))
+            for para in doc.paragraphs:
+                style = getattr(getattr(para, "style", None), "name", "") or ""
+                if style.lower().startswith(("heading", "title")):
+                    topics.append(para.text)
+        elif ext == "pptx":
+            from pptx import Presentation
+            prs = Presentation(io.BytesIO(file_bytes))
+            for slide in prs.slides:
+                title_shape = getattr(slide.shapes, "title", None)
+                if title_shape is not None and getattr(title_shape, "text", "").strip():
+                    topics.append(title_shape.text)
+        elif ext in ("md", "markdown", "txt"):
+            for enc in ("utf-8-sig", "utf-8", "latin-1"):
+                try:
+                    text = file_bytes.decode(enc)
+                    break
+                except (UnicodeDecodeError, ValueError):
+                    continue
+            else:
+                text = file_bytes.decode("utf-8", errors="ignore")
+            for line in text.splitlines():
+                stripped = line.strip()
+                if stripped.startswith("#"):
+                    topics.append(stripped.lstrip("#").strip())
+    except Exception as e:
+        print(f"[Upload] Topic outline extraction failed for .{ext}: {e}")
+    return _clean_topic_list(topics)
+
+
+def extract_text_with_quality(file_bytes, ext):
+    """Extracts text and classifies whether the result was usable.
+
+    ``quality`` is one of ``ok``, ``empty`` (nothing readable) or ``low_text``
+    (an image produced only a scrap of text, usually blurry/low-resolution).
+    This lets the UI tell the user to retake the photo instead of silently
+    receiving empty content.
+    """
+    text = _extract_text_from_file(file_bytes, ext)
+    ext = (ext or "").lower()
+    if not text:
+        return {
+            "text": "",
+            "quality": "empty",
+            "message": "We couldn't read any text from this file. Try a sharper image or paste the text directly.",
+        }
+    if f".{ext}" in IMAGE_EXTENSIONS and len(text) < 40:
+        return {
+            "text": text,
+            "quality": "low_text",
+            "message": "Only a little text was readable. For clearer results, upload a sharper image or paste the text.",
+        }
+    return {"text": text, "quality": "ok", "message": ""}
 
 
 def _delete_local_upload(file_url):

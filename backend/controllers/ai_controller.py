@@ -24,6 +24,7 @@ from groq_service import (
     reset_generation_source,
 )
 from lib.ai_content import _ai_content_to_dict
+from lib.files import normalize_topic_taxonomy
 from lib.id import generate_id
 from lib.constants import MAX_AI_FLASHCARDS, MAX_AI_QUESTIONS
 from lib.rate_limit import _ai_rate_limited
@@ -75,8 +76,14 @@ def generate_quiz_ai():
     _require_within_max(data.get("numQuestions", 5), MAX_AI_QUESTIONS)
     num_questions = _clamp_count(data.get("numQuestions", 5), fallback=5, maximum=MAX_AI_QUESTIONS)
     difficulty = data.get("difficulty", "medium")
+    topic_taxonomy = normalize_topic_taxonomy(
+        data.get("topicTaxonomy") or data.get("topics") or data.get("topicsList")
+    )
 
-    questions = generate_quiz_with_groq(text_content, num_questions=num_questions, difficulty=difficulty)
+    questions = generate_quiz_with_groq(
+        text_content, num_questions=num_questions, difficulty=difficulty,
+        topic_taxonomy=topic_taxonomy,
+    )
 
     generated_quiz_type = data.get("quizType", "teacher")
     is_teacher_quiz = generated_quiz_type == "teacher"
@@ -107,6 +114,7 @@ def generate_quiz_ai():
         review_status="pending" if is_teacher_quiz else "not_required",
         assessment_phase=phase,
         group_tag=group_tag,
+        topic_taxonomy_json=json.dumps(topic_taxonomy),
         created_at=datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
     )
     db.session.add(new_quiz)

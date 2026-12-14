@@ -5,12 +5,15 @@ import json
 
 from flask import jsonify, request
 
+from db.session import _commit_or_warn
 from extensions import db
+from lib.id import generate_id
 from models import (
     AIGeneratedContentModel,
     MaterialModel,
     QuizAttemptModel,
     QuizModel,
+    SatisfactionResponseModel,
     StudentSubjectModel,
     SubjectModel,
     UserModel,
@@ -24,6 +27,7 @@ from services.analytics_service import (
     _first_match_for_topic,
     _latest_attempt_percentages,
     _latest_attempts_by_student_quiz,
+    build_item_analysis,
 )
 
 
@@ -99,11 +103,29 @@ def get_student_progress(student_id):
             mastered = []
 
         latest_pcts = _latest_attempt_percentages(attempts)
+        average_score = round(sum(latest_pcts) / len(latest_pcts)) if latest_pcts else 0
+
+        # Rules-based learning level, derived from the average of each quiz's
+        # latest attempt. The same thresholds are applied when a submission
+        # updates student_progress.learning_level, so the API and stored value agree.
+        if average_score >= 80:
+            learning_level = "Advanced"
+        elif average_score >= 60:
+            learning_level = "Intermediate"
+        else:
+            learning_level = "Beginner"
+        level_rule = (
+            "Determined by your average score across your latest attempt of each "
+            "quiz: 80% or higher is Advanced, 60-79% is Intermediate, and below "
+            "60% is Beginner."
+        )
 
         payload = {
             "studentId": student_id,
             "totalQuizzesTaken": total,
-            "averageScore": round(sum(latest_pcts) / len(latest_pcts)) if latest_pcts else 0,
+            "averageScore": average_score,
+            "learningLevel": learning_level,
+            "levelRule": level_rule,
             "totalPersonalMaterialsUploaded": MaterialModel.query.filter(
                 MaterialModel.uploader_role == "student",
                 MaterialModel.subject_id.is_(None),
@@ -403,6 +425,121 @@ def get_admin_analytics():
             "atRiskCount": total_at_risk,
         },
     }), 200
+
+
+def create_satisfaction_response():
+    """Records a student's 1-5 satisfaction rating for an assessment/subject."""
+    current_user = getattr(request, "current_user", None) or {}
+    role = current_user.get("role") or ""
+    student_id = current_user.get("id") or ""
+    if role != "student":
+        return jsonify({"error": "Only students can submit satisfaction ratings.", "code": "FORBIDDEN"}), 403
+
+    data = request.json or {}
+    try:
+        rating = int(data.get("rating"))
+    except (TypeError, ValueError):
+        rating = 0
+    if rating < 1 or rating > 5:
+        return jsonify({"error": "rating must be an integer from 1 to 5.", "code": "BAD_REQUEST"}), 400
+
+    subject_id = str(data.get("subjectId") or "").strip()
+    if not subject_id:
+        return jsonify({"error": "subjectId is required.", "code": "BAD_REQUEST"}), 400
+    subject = db.session.get(SubjectModel, subject_id)
+    if not subject:
+        return jsonify({"error": "Subject not found.", "code": "NOT_FOUND"}), 404
+
+    enrolled = StudentSubjectModel.query.filter_by(
+        subject_id=subject_id, student_id=student_id
+    ).first()
+    if not enrolled:
+        return jsonify({"error": "You must be enrolled in this subject to rate it.", "code": "NOT_ENROLLED"}), 403
+
+    quiz_id = str(data.get("quizId") or "").strip() or None
+    phase = str(data.get("phase") or "").strip() or None
+    if quiz_id:
+        quiz = db.session.get(QuizModel, quiz_id)
+        if not quiz:
+            return jsonify({"error": "Quiz not found.", "code": "NOT_FOUND"}), 404
+        if not phase:
+            phase = quiz.assessment_phase or None
+
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+    response = SatisfactionResponseModel(
+        response_id=generate_id("sat"),
+        student_id=student_id,
+        subject_id=subject_id,
+        quiz_id=quiz_id,
+        phase=phase,
+        rating=rating,
+        comment=str(data.get("comment") or "").strip() or None,
+        submitted_at=now,
+    )
+    db.session.add(response)
+    if not _commit_or_warn("satisfaction response"):
+        return jsonify({"error": "Could not save your rating. Please try again.", "code": "SAVE_FAILED"}), 500
+    return jsonify(response.to_dict()), 201
+
+
+def _satisfaction_summary(subject_id):
+    """Aggregate ratings for a subject: count, mean, and 1-5 distribution."""
+    rows = SatisfactionResponseModel.query.filter_by(subject_id=subject_id).all()
+    ratings = [row.rating for row in rows if isinstance(row.rating, int)]
+    distribution = {str(score): 0 for score in range(1, 6)}
+    for value in ratings:
+        distribution[str(value)] = distribution.get(str(value), 0) + 1
+    return {
+        "count": len(ratings),
+        "average": round(sum(ratings) / len(ratings), 2) if ratings else 0.0,
+        "distribution": distribution,
+    }
+
+
+def get_satisfaction_summary(subject_id):
+    """Satisfaction summary for a subject's instructor/admin."""
+    current_user = getattr(request, "current_user", None) or {}
+    role = current_user.get("role") or ""
+    user_id = current_user.get("id") or ""
+    if role not in ("teacher", "admin"):
+        return jsonify({"error": "Only instructors can view satisfaction results.", "code": "FORBIDDEN"}), 403
+
+    subject = db.session.get(SubjectModel, subject_id)
+    if not subject:
+        return jsonify({"error": "Subject not found.", "code": "NOT_FOUND"}), 404
+    if role == "teacher" and subject.teacher_id != user_id:
+        return jsonify({"error": "You can only view satisfaction for subjects assigned to you.", "code": "FORBIDDEN"}), 403
+
+    return jsonify(_satisfaction_summary(subject_id)), 200
+
+
+def get_quiz_item_analysis(quiz_id):
+    """Per-item difficulty/discrimination stats for a quiz's instructor."""
+    current_user = getattr(request, "current_user", None) or {}
+    role = current_user.get("role") or ""
+    user_id = current_user.get("id") or ""
+    if role not in ("teacher", "admin"):
+        return jsonify({"error": "Only instructors can view item analysis.", "code": "FORBIDDEN"}), 403
+
+    quiz = db.session.get(QuizModel, quiz_id)
+    if not quiz:
+        return jsonify({"error": "Quiz not found.", "code": "NOT_FOUND"}), 404
+    if role == "teacher":
+        if quiz.subject_id and quiz.subject_id not in ("", "personal"):
+            subject = db.session.get(SubjectModel, quiz.subject_id)
+            if not subject or subject.teacher_id != user_id:
+                return jsonify({"error": "You can only view analysis for quizzes in subjects assigned to you.", "code": "FORBIDDEN"}), 403
+        elif quiz.teacher_id != user_id:
+            return jsonify({"error": "You can only view analysis for quizzes you created.", "code": "FORBIDDEN"}), 403
+
+    try:
+        report = build_item_analysis(quiz_id)
+    except Exception as e:
+        print(f"[Analytics] item analysis failed for {quiz_id}: {e}")
+        return jsonify({"error": "Could not build item analysis.", "code": "ANALYTICS_FAILED"}), 500
+    if report is None:
+        return jsonify({"error": "Quiz not found.", "code": "NOT_FOUND"}), 404
+    return jsonify(report), 200
 
 
 def get_pre_post_analytics(subject_id):

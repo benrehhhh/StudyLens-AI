@@ -11,10 +11,12 @@ from db.session import _commit_or_warn
 from extensions import db
 from lib.aiken import quiz_to_aiken
 from lib.auth import require_auth, require_roles
+from lib.files import normalize_topic_taxonomy
 from lib.id import generate_id
 from lib.quiz import _answer_index, normalize_quiz_questions
 from lib.quiz_review import evaluate_quiz_quality
 from lib.validation import _clamp_attempts, _reveal_answers
+from models.material import MaterialModel
 from models.quiz import (
     QuizAttemptModel,
     QuizModel,
@@ -231,7 +233,18 @@ def review_quiz(quiz_id):
     notes = str(data.get("notes") or "").strip()
 
     if decision == "approve":
-        report = evaluate_quiz_quality(questions)
+        # Enrich the review with the quiz's topic taxonomy (tag consistency) and
+        # its source material (advisory groundedness) when available.
+        source_text = None
+        if quiz.material_id:
+            material = db.session.get(MaterialModel, quiz.material_id)
+            if material:
+                source_text = material.extracted_text
+        report = evaluate_quiz_quality(
+            questions,
+            topic_taxonomy=quiz._topic_taxonomy(),
+            source_text=source_text,
+        )
         if report["errors"]:
             return jsonify({
                 "error": "This quiz has blocking quality issues. Fix them before approving.",
@@ -354,6 +367,9 @@ def create_quiz():
         review_notes="Authored and approved by instructor." if is_teacher_quiz else "",
         assessment_phase=assessment_phase,
         group_tag=group_tag or None,
+        topic_taxonomy_json=json.dumps(normalize_topic_taxonomy(
+            data.get("topicTaxonomy") or data.get("topics") or data.get("topicsList")
+        )),
         created_at=now
     )
     db.session.add(new_quiz)
@@ -448,6 +464,10 @@ def update_quiz(quiz_id):
             quiz.group_tag = _validate_group_tag(data.get("groupTag")) or None
     except ValueError as e:
         return jsonify({"error": str(e), "code": "BAD_REQUEST"}), 400
+    if "topicTaxonomy" in data or "topics" in data or "topicsList" in data:
+        quiz.topic_taxonomy_json = json.dumps(normalize_topic_taxonomy(
+            data.get("topicTaxonomy") or data.get("topics") or data.get("topicsList")
+        ))
     questions_changed = False
     if "questions" in data:
         qs = data.get("questions") or []
@@ -806,20 +826,24 @@ def submit_quiz_attempt(quiz_id):
                 else:
                     learning_level = "Beginner"
 
-                progress_id = generate_id("prog")
-                prog = db.session.get(StudentProgressModel, progress_id)
+                # Look up the existing row by its natural key (student + subject)
+                # so repeated submissions UPDATE progress instead of inserting a
+                # new duplicate row each time.
+                prog = StudentProgressModel.query.filter_by(
+                    student_id=student_id, subject_id=subject_id
+                ).first()
                 if prog is None:
                     prog = StudentProgressModel(
-                        progress_id=progress_id,
+                        progress_id=generate_id("prog"),
                         student_id=student_id,
                         subject_id=subject_id,
                     )
+                    db.session.add(prog)
                 prog.completion_percentage = completion_percentage
                 prog.average_score = average_score
                 prog.learning_level = learning_level
                 prog.updated_at = now_str
                 prog.last_activity = now_str
-                db.session.add(prog)
                 _commit_or_warn("student progress")
         except Exception as e:
             print("[Database] Could not upsert student progress:", e)

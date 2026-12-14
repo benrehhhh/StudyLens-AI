@@ -9,9 +9,20 @@ approval/publishing, ``warnings`` are advisory and can be acknowledged.
 Pure module (no database/Flask imports) so it is unit-testable.
 """
 
+import re
+
 from lib.quiz import _answer_index, _canonical_question_type, _true_false_index
 
 _MAX_OPTION_LENGTH = 300
+_MAX_GROUNDING_WARNINGS = 5
+
+_STOPWORDS = set(
+    "about above after again against because before being below between both "
+    "could does doing down during each from further have having into itself "
+    "more most other over same should some such than that their them then "
+    "there these they this those through under until very were what when where "
+    "which while with would your which".split()
+)
 
 
 def _clean(text):
@@ -32,14 +43,57 @@ def _duplicate_options(options):
     return duplicates
 
 
-def evaluate_quiz_quality(questions):
-    """Returns ``{"errors": [...], "warnings": [...]}`` for a question list."""
+def _significant_tokens(text):
+    """Lower-cased content words (length >= 5) used for grounding checks."""
+    return {
+        word for word in re.findall(r"[a-z][a-z0-9]{4,}", str(text or "").lower())
+        if word not in _STOPWORDS
+    }
+
+
+def _answer_texts(question, qtype, options, correct):
+    """Best-effort extraction of the correct answer's plain text for grounding."""
+    if qtype == "true_false":
+        return ""
+    if isinstance(correct, list):
+        texts = []
+        for value in correct:
+            idx = _answer_index(value, options)
+            if idx is not None and 0 <= idx < len(options):
+                texts.append(str(options[idx]))
+        return " ".join(texts)
+    if options:
+        idx = _answer_index(correct, options)
+        if idx is not None and 0 <= idx < len(options):
+            return str(options[idx])
+        return ""
+    return str(correct or "")
+
+
+def evaluate_quiz_quality(questions, topic_taxonomy=None, source_text=None):
+    """Returns ``{"errors": [...], "warnings": [...]}`` for a question list.
+
+    ``topic_taxonomy`` (optional) flags tags outside the agreed lesson/topic list.
+    ``source_text`` (optional) enables an advisory groundedness check that warns
+    when an item's answer shares little vocabulary with the source material, which
+    is a cheap signal that the AI may have hallucinated it. Both checks are
+    advisory-only and never block approval.
+    """
     errors = []
     warnings = []
     letter_counts = {}
     answerable = 0
     stem_counts = {}
     missing_topic = []
+    out_of_taxonomy = []
+    ungrounded = []
+
+    taxonomy = {}
+    for entry in topic_taxonomy or []:
+        name = _clean(entry)
+        if name:
+            taxonomy[name.casefold()] = name
+    source_tokens = _significant_tokens(source_text) if source_text else set()
 
     for position, question in enumerate(questions or [], start=1):
         if not isinstance(question, dict):
@@ -58,6 +112,8 @@ def evaluate_quiz_quality(questions):
         topic = _clean(question.get("topicTag"))
         if not topic or topic.lower() == "general concepts":
             missing_topic.append(position)
+        elif taxonomy and topic.casefold() not in taxonomy:
+            out_of_taxonomy.append((position, topic))
 
         if qtype == "identification":
             if not _clean(correct):
@@ -112,6 +168,14 @@ def evaluate_quiz_quality(questions):
                     warnings.append(f"Item {position}: an option is unusually long.")
                     break
 
+        if source_tokens:
+            answer_text = _answer_texts(question, qtype, options, correct)
+            answer_tokens = _significant_tokens(answer_text)
+            if len(answer_tokens) >= 2:
+                overlap = len(answer_tokens & source_tokens) / len(answer_tokens)
+                if overlap < 0.34:
+                    ungrounded.append((position, round(overlap * 100)))
+
         if stem:
             key = stem.lower()
             stem_counts[key] = stem_counts.get(key, 0) + 1
@@ -127,6 +191,20 @@ def evaluate_quiz_quality(questions):
         suffix = "…" if len(missing_topic) > 5 else ""
         warnings.append(
             f"Item(s) {preview}{suffix} have no specific topic tag; strong/weak analysis will be coarse."
+        )
+
+    if out_of_taxonomy:
+        preview = ", ".join(f"item {pos} ('{tag}')" for pos, tag in out_of_taxonomy[:5])
+        suffix = "…" if len(out_of_taxonomy) > 5 else ""
+        warnings.append(
+            f"{preview}{suffix} use a topic outside the lesson/topic list; "
+            "re-tag them so strong/weak analysis stays syllabus-aligned."
+        )
+
+    for position, overlap in ungrounded[:_MAX_GROUNDING_WARNINGS]:
+        warnings.append(
+            f"Item {position}: answer shares little wording with the source material "
+            f"({overlap}% overlap) — verify it is supported by the notes."
         )
 
     if answerable >= 4 and letter_counts:

@@ -1,3 +1,5 @@
+import json
+
 from extensions import db
 from models.subject import SubjectModel
 from models.user import UserModel
@@ -14,6 +16,10 @@ class MaterialModel(db.Model):
     file_type = db.Column(db.String(30), nullable=False)
     file_size = db.Column(db.String(32), nullable=True)
     extracted_text = db.Column(db.Text, nullable=True)
+    # Ordered lesson/topic names for this material (instructor-entered and/or
+    # auto-detected from the document outline). Stored as a JSON list so AI
+    # question tags can be constrained to the syllabus.
+    topic_taxonomy_json = db.Column(db.Text, nullable=True)
     uploaded_at = db.Column(db.String(64), nullable=False)
     material_type = db.Column(db.String(50), default="course")
     uploaded_by = db.Column(db.String(128), nullable=False, default="Faculty")
@@ -40,6 +46,13 @@ class MaterialModel(db.Model):
             return None
         return f"{sub.subject_code} - {sub.subject_name}"
 
+    def _topic_taxonomy(self):
+        try:
+            value = json.loads(self.topic_taxonomy_json) if self.topic_taxonomy_json else []
+        except Exception:
+            value = []
+        return value if isinstance(value, list) else []
+
     def to_dict(self):
         subject_name = self._subject_name_loaded()
         if subject_name is None:
@@ -57,6 +70,7 @@ class MaterialModel(db.Model):
             "fileUrl": self.file_url,
             "fileSize": self.file_size,
             "extractedText": self.extracted_text,
+            "topicTaxonomy": self._topic_taxonomy(),
             "uploadedBy": self.uploaded_by,
             "uploaderRole": self.uploader_role,
             "uploaderId": self.teacher_id,

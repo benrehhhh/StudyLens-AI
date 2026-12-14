@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { TrendingUp, Download, BarChart2, ChevronRight, Gauge } from "lucide-react";
+import { TrendingUp, Download, BarChart2, ChevronRight } from "lucide-react";
 import {
   BarChart,
   Bar,
@@ -241,48 +241,6 @@ setExportingPDF(false);
           </p>
           <p className="text-[11px] text-muted-foreground mt-1">Click to see topics that need review</p>
         </button>
-      </div>
-
-      {/* Adaptive level explainer */}
-      <div className="bg-card p-6 rounded-2xl border border-border shadow-xs space-y-4">
-        <div className="flex items-center gap-2">
-          <Gauge className="w-4 h-4 text-primary" />
-          <div>
-            <h3 className="text-sm font-bold text-foreground">How your level adapts</h3>
-            <p className="text-[11px] text-muted-foreground">
-              The system uses your latest score for each quiz in the subject, then tunes practice difficulty per topic.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="bg-muted/20 border border-border rounded-xl p-3">
-            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Current level</p>
-            <p className="text-lg font-black text-foreground">
-              {progress?.learningLevel || "Beginner"}
-            </p>
-            <p className="text-[10px] text-muted-foreground">
-              Beginner &lt; 60% · Intermediate 60–79% · Advanced ≥ 80%
-            </p>
-          </div>
-          <div className="bg-muted/20 border border-border rounded-xl p-3">
-            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Next milestone</p>
-            <p className="text-[11px] text-foreground mt-1">
-              {!progress?.learningLevel || progress.learningLevel === "Beginner"
-                ? "Raise your latest-attempt average to 60% to reach Intermediate."
-                : progress.learningLevel === "Intermediate"
-                  ? "Raise your latest-attempt average to 80% to reach Advanced."
-                  : "Stay at 80%+ to keep Advanced. Focus on any topic below 70%."}
-            </p>
-          </div>
-          <div className="bg-muted/20 border border-border rounded-xl p-3">
-            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Practice difficulty</p>
-            <p className="text-[11px] text-foreground mt-1">
-              Topic accuracy &lt; 50% → easy · 50–74% → medium · ≥ 75% → hard.
-              Mastery is 70%; topics below it appear in your weak list.
-            </p>
-          </div>
-        </div>
       </div>
 
       {/* Charts Grid */}
