@@ -718,6 +718,44 @@ export function useAssessmentPage() {
     }
   };
 
+  const handleDownloadAiken = async (quiz: Quiz) => {
+    try {
+      const res = await authFetch(`/api/quizzes/${quiz.id}/export-aiken`);
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        showToast(
+          typeof body?.error === "string"
+            ? body.error
+            : "Could not export this quiz to Aiken format.",
+          "error"
+        );
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const slug = (quiz.title || "quiz").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "quiz";
+      link.href = url;
+      link.download = `${slug}-aiken.txt`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      const skipped = Number(res.headers.get("X-Aiken-Warnings") || 0);
+      if (skipped > 0) {
+        showToast(
+          `Aiken file downloaded. ${skipped} item(s) were skipped (identification or multiple-answer questions cannot be represented).`,
+          "info"
+        );
+      } else {
+        showToast("Aiken file downloaded. It can be imported into Moodle.");
+      }
+    } catch (err) {
+      console.error("Aiken export error:", err);
+      showToast("Could not export this quiz to Aiken format.", "error");
+    }
+  };
+
   const handleQuizCreated = (saved: Quiz) => {
     setQuizzes((prev) => [saved, ...prev]);
   };
@@ -835,6 +873,7 @@ export function useAssessmentPage() {
     openAssignQuizSubject,
     handleAssignQuizSubject,
     handleConfirmDeleteQuiz,
+    handleDownloadAiken,
     handleQuizCreated,
     visibleQuizzes,
   };

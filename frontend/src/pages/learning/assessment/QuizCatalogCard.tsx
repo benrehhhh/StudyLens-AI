@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, Clock, Download, Pencil, Play, RotateCw, Trash2 } from "lucide-react";
+import { ArrowRight, BookOpen, Clock, Download, FileText, Pencil, Play, RotateCw, Trash2 } from "lucide-react";
 import type { Quiz, User } from "../../../types";
 import { cleanQuizDescription, isQuizOverdue, formatQuizScore, type SavedQuizProgress } from "./assessmentUtils";
 
@@ -13,6 +13,7 @@ interface QuizCatalogCardProps {
   onOpenEdit: (quiz: Quiz) => void;
   onRequestDelete: (quiz: Quiz) => void;
   onDownloadQuizPdf: (quizId: string, quizTitle: string) => void;
+  onDownloadAiken: (quiz: Quiz) => void;
 }
 
 export function QuizCatalogCard({
@@ -26,6 +27,7 @@ export function QuizCatalogCard({
   onOpenEdit,
   onRequestDelete,
   onDownloadQuizPdf,
+  onDownloadAiken,
 }: QuizCatalogCardProps) {
   const canManage = currentUser?.role === "teacher" || (quiz.createdById === currentUser?.id && currentUser?.role !== "admin");
   const canPublish = currentUser?.role === "teacher";
@@ -148,6 +150,16 @@ export function QuizCatalogCard({
                 title="Download Quiz PDF"
               >
                 <Download className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDownloadAiken(quiz);
+                }}
+                className="p-1.5 text-primary hover:bg-structure-strong rounded-lg cursor-pointer"
+                title="Export to Aiken format (Moodle import)"
+              >
+                <FileText className="w-3.5 h-3.5" />
               </button>
               <button
                 onClick={(e) => {

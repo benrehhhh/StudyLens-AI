@@ -2,11 +2,14 @@
 
 import datetime
 import json
+import re
+from io import BytesIO
 
 from flask import jsonify, request, send_file
 
 from db.session import _commit_or_warn
 from extensions import db
+from lib.aiken import quiz_to_aiken
 from lib.auth import require_auth, require_roles
 from lib.id import generate_id
 from lib.quiz import _answer_index, normalize_quiz_questions
@@ -94,6 +97,23 @@ def get_quizzes():
         "hasMore": (offset + len(page)) < total,
     })
 
+def _quiz_download_forbidden(quiz, role, user_id):
+    """Shared download-permission check for quiz exports."""
+    if role == "student":
+        if quiz.quiz_type != "student" or quiz.teacher_id != user_id:
+            return jsonify({"error": "Students can only download quizzes they generated themselves.", "code": "FORBIDDEN"}), 403
+    elif role == "teacher":
+        if quiz.teacher_id != user_id:
+            return jsonify({"error": "You can only download quizzes you created.", "code": "FORBIDDEN"}), 403
+    elif role != "admin":
+        return jsonify({"error": "You do not have permission to download this quiz.", "code": "FORBIDDEN"}), 403
+    return None
+
+
+def _quiz_slug(title):
+    return re.sub(r"[^A-Za-z0-9]+", "-", title or "quiz").strip("-") or "quiz"
+
+
 def download_quiz_pdf(quiz_id):
     """Download a quiz as a formatted PDF (question sheet + answer key).
 
@@ -136,6 +156,51 @@ def download_quiz_pdf(quiz_id):
         as_attachment=True,
         download_name=f"{slug[:60]}.pdf",
     )
+
+
+def export_quiz_aiken(quiz_id):
+    """Download a quiz as Aiken text for import into Moodle or other LMSs.
+
+    Aiken supports single-answer multiple choice and true/false items. Items that
+    cannot be represented (identification, multi-select) are skipped and surfaced
+    via the ``X-Aiken-Warnings`` response header so the client can warn the user.
+    """
+    quiz = db.session.get(QuizModel, quiz_id)
+    if not quiz:
+        return jsonify({"error": "Quiz not found.", "code": "NOT_FOUND"}), 404
+
+    current_user = getattr(request, "current_user", None) or {}
+    forbidden = _quiz_download_forbidden(
+        quiz,
+        current_user.get("role") or "",
+        current_user.get("id") or "",
+    )
+    if forbidden:
+        return forbidden
+
+    try:
+        questions = json.loads(quiz.questions_json or "[]")
+    except Exception:
+        questions = []
+
+    text, warnings = quiz_to_aiken(questions)
+    if not text.strip():
+        return jsonify({
+            "error": "No Aiken-compatible multiple-choice or true/false items to export.",
+            "code": "NO_AIKEN_QUESTIONS",
+            "warnings": warnings,
+        }), 400
+
+    response = send_file(
+        BytesIO(text.encode("utf-8")),
+        mimetype="text/plain; charset=utf-8",
+        as_attachment=True,
+        download_name=f"{_quiz_slug(quiz.title)[:60]}-aiken.txt",
+    )
+    response.headers["X-Aiken-Items"] = str(text.count("ANSWER:"))
+    response.headers["X-Aiken-Warnings"] = str(len(warnings))
+    return response
+
 
 def create_quiz():
     data = request.json or {}
