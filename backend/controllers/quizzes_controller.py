@@ -966,7 +966,11 @@ def submit_quiz_attempt(quiz_id):
                     learning_level = "Beginner"
 
                 progress_id = generate_id("prog")
-                prog = db.session.get(StudentProgressModel, progress_id)
+                # Upsert by (student, subject). Generating a fresh id and looking
+                # it up always missed, inserting a duplicate row on every submit.
+                prog = StudentProgressModel.query.filter_by(
+                    student_id=student_id, subject_id=subject_id
+                ).first()
                 if prog is None:
                     prog = StudentProgressModel(
                         progress_id=progress_id,

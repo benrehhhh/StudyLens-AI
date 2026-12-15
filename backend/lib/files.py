@@ -6,8 +6,13 @@ import os
 from config import MAX_EXTRACT_PAGES, _UPLOADS_DIR
 from groq_service import IMAGE_EXTENSIONS, describe_image_with_groq
 
-def _clean_extracted_text(text):
-    """Normalizes and trims extracted document text for AI consumption."""
+def _clean_extracted_text(text, max_chars=12000):
+    """Normalizes and trims extracted document text for AI consumption.
+
+    ``max_chars=None`` keeps the full normalized text (used transiently to slice
+    a large book into per-chapter topic excerpts); the stored column stays
+    capped so it fits a MySQL ``TEXT`` column.
+    """
     if not text:
         return ""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
@@ -16,7 +21,8 @@ def _clean_extracted_text(text):
     text = "\n".join(lines)
     while "\n\n\n" in text:
         text = text.replace("\n\n\n", "\n\n")
-    return text[:12000].strip()
+    text = text.strip()
+    return text[:max_chars].strip() if max_chars else text
 
 
 def _delete_local_upload(file_url):
@@ -39,7 +45,7 @@ def _delete_local_upload(file_url):
         print(f"[Storage] Could not remove local file {full}: {e}")
 
 
-def _extract_text_from_file(file_bytes, ext):
+def _extract_text_from_file(file_bytes, ext, max_chars=12000):
     """Extracts readable text from an uploaded document (best-effort)."""
     ext = (ext or "").lower()
     try:
@@ -52,11 +58,11 @@ def _extract_text_from_file(file_bytes, ext):
                     pages.append(page.extract_text() or "")
                 except Exception:
                     continue
-            return _clean_extracted_text("\n".join(pages))
+            return _clean_extracted_text("\n".join(pages), max_chars)
         if ext in ("docx", "doc"):
             from docx import Document
             doc = Document(io.BytesIO(file_bytes))
-            return _clean_extracted_text("\n".join(p.text for p in doc.paragraphs))
+            return _clean_extracted_text("\n".join(p.text for p in doc.paragraphs), max_chars)
         if ext == "pptx":
             from pptx import Presentation
             prs = Presentation(io.BytesIO(file_bytes))
@@ -65,14 +71,14 @@ def _extract_text_from_file(file_bytes, ext):
                 for shape in slide.shapes:
                     if hasattr(shape, "text") and getattr(shape, "text", "").strip():
                         lines.append(shape.text)
-            return _clean_extracted_text("\n".join(lines))
+            return _clean_extracted_text("\n".join(lines), max_chars)
         if ext in ("txt", "md", "csv", "json", "rtf", "log", "html", "htm"):
             for enc in ("utf-8-sig", "utf-8", "latin-1"):
                 try:
-                    return _clean_extracted_text(file_bytes.decode(enc))
+                    return _clean_extracted_text(file_bytes.decode(enc), max_chars)
                 except (UnicodeDecodeError, ValueError):
                     continue
-            return _clean_extracted_text(file_bytes.decode("utf-8", errors="ignore"))
+            return _clean_extracted_text(file_bytes.decode("utf-8", errors="ignore"), max_chars)
         if f".{ext}" in IMAGE_EXTENSIONS:
             import base64
             mime_map = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp", "bmp": "image/bmp"}
@@ -80,7 +86,7 @@ def _extract_text_from_file(file_bytes, ext):
             image_b64 = base64.b64encode(file_bytes).decode("ascii")
             vision_text = describe_image_with_groq(image_b64, mime)
             if vision_text:
-                return _clean_extracted_text(vision_text)
+                return _clean_extracted_text(vision_text, max_chars)
             print(f"[Upload] Vision extraction returned no text for .{ext}; using fallback.")
     except Exception as e:
         print(f"[Upload] Text extraction failed for extension .{ext}: {e}")

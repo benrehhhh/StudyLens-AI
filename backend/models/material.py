@@ -18,6 +18,9 @@ class MaterialModel(db.Model):
     material_type = db.Column(db.String(50), default="course")
     uploaded_by = db.Column(db.String(128), nullable=False, default="Faculty")
     uploader_role = db.Column(db.String(32), nullable=False, default="teacher")
+    # Topic-taxonomy build state for this material: none | ready | failed.
+    outline_status = db.Column(db.String(20), nullable=False, default="none")
+    outline_summary = db.Column(db.Text, nullable=True)
 
     subject = db.relationship("SubjectModel", foreign_keys=[subject_id])
     teacher = db.relationship("UserModel", foreign_keys=[teacher_id])
@@ -61,6 +64,7 @@ class MaterialModel(db.Model):
             "uploaderRole": self.uploader_role,
             "uploaderId": self.teacher_id,
             "materialType": self.material_type,
+            "outlineStatus": self.outline_status or "none",
             "createdAt": self.uploaded_at or "",
         }
 

@@ -49,6 +49,8 @@ export function AiInputsPanel({ assistant }: { assistant: AIStudyAssistantContro
     showAttachMenu,
     setShowAttachMenu,
     setSelectedMaterialId,
+    materialOutline,
+    outlineLoading,
     handleModeSelect,
     handleCancelGenerate,
     handleDirectFileUpload,
@@ -216,6 +218,48 @@ export function AiInputsPanel({ assistant }: { assistant: AIStudyAssistantContro
               Leave these blank to use the prompt, or default to 5 multiple-choice questions.{" "}
               <span className="font-bold">Maximum {MAX_AI_QUESTIONS} total.</span>
             </p>
+          </div>
+        )}
+
+        {mode === "quiz" && (outlineLoading || materialOutline) && (
+          <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1 text-[11px] font-bold text-foreground">
+                <Layers className="w-3.5 h-3.5 text-primary" />
+                Topic coverage
+              </span>
+              <span className="text-[10px] font-bold uppercase tracking-wide text-primary">
+                {outlineLoading && !materialOutline ? "Analyzing…" : materialOutline?.status}
+              </span>
+            </div>
+            <p className="text-[10px] text-muted-foreground">
+              Questions are tagged to these chapters so strengths and gaps roll up by topic.
+            </p>
+            {materialOutline && materialOutline.tree.length > 0 ? (
+              <ul className="space-y-0.5">
+                {materialOutline.tree.slice(0, 8).map((node) => (
+                  <li key={node.id} className="flex items-center justify-between gap-2 text-[11px] text-foreground">
+                    <span className="truncate">{node.name}</span>
+                    {node.children.length > 0 && (
+                      <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">
+                        {node.children.length} topic{node.children.length === 1 ? "" : "s"}
+                      </span>
+                    )}
+                  </li>
+                ))}
+                {materialOutline.tree.length > 8 && (
+                  <li className="text-[10px] font-semibold text-muted-foreground">
+                    +{materialOutline.tree.length - 8} more chapters
+                  </li>
+                )}
+              </ul>
+            ) : (
+              !outlineLoading && (
+                <p className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                  No outline yet — questions will use a general topic.
+                </p>
+              )
+            )}
           </div>
         )}
 

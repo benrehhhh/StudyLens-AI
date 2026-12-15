@@ -24,6 +24,7 @@ from services.analytics_service import (
     _first_match_for_topic,
     _latest_attempt_percentages,
     _latest_attempts_by_student_quiz,
+    _rollup_topic_performance,
 )
 
 
@@ -58,8 +59,27 @@ def get_student_progress(student_id):
                 "totalQuestions": d["total"],
                 "correctAnswers": d["correct"],
                 "accuracyPercentage": d["accuracyPercentage"],
+                "sampleSize": d.get("sampleSize", d["total"]),
+                "status": d.get("status", "insufficient"),
             }
             for t, d in topic_map.items()
+        ]
+        chapter_rollup = [
+            {
+                "topic": t,
+                "totalQuestions": d["total"],
+                "correctAnswers": d["correct"],
+                "accuracyPercentage": d["accuracyPercentage"],
+                "sampleSize": d.get("sampleSize", d["total"]),
+                "status": d.get("status", "insufficient"),
+            }
+            for t, d in sorted(
+                _rollup_topic_performance(topic_map).items(),
+                key=lambda item: item[1].get("accuracyPercentage", 0),
+            )
+        ]
+        strong_current = [
+            t for t, d in topic_map.items() if d.get("status") == "strong"
         ]
 
         weak, strong = [], []
@@ -114,8 +134,9 @@ def get_student_progress(student_id):
                 AIGeneratedContentModel.generated_by == student_id,
             ).count(),
             "topicPerformances": topic_performances,
+            "chapterRollup": chapter_rollup,
             "weakTopics": current_weak,
-            "strongTopics": list(dict.fromkeys(strong)),
+            "strongTopics": strong_current or list(dict.fromkeys(strong)),
             "masteredTopics": mastered,
             "recentQuizAttempts": [a.to_dict() for a in attempts][offset:offset + limit],
             "recentQuizAttemptsHasMore": offset + limit < len(attempts),

@@ -4,7 +4,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { authFetch } from "../../utils/authFetch";
 import { uploadSizeError } from "../../utils/materialFile";
-import type { LearningMaterial } from "../../types";
+import type { LearningMaterial, MaterialOutline } from "../../types";
 import {
   getWorkspace,
   saveWorkspace,
@@ -36,7 +36,7 @@ export function useAIStudyAssistant({
 }: AIStudyAssistantInitialProps) {
   const { currentUser } = useAuth();
   const promptInputRef = useRef<HTMLInputElement | null>(null);
-  const [, setMaterials] = useState<LearningMaterial[]>([]);
+  const [materials, setMaterials] = useState<LearningMaterial[]>([]);
 
   const cachedWs = (() => (currentUser?.id ? getWorkspace(currentUser.id) : null))();
   const initialWs = cachedWs ? { ...cachedWs } : emptyWorkspace();
@@ -82,6 +82,8 @@ export function useAIStudyAssistant({
   const [titleExists, setTitleExists] = useState(initialWs.titleExists === true);
   const [editTitle, setEditTitle] = useState(initialWs.editTitle || (initialWs.generatedOutput ? (draftTitles[initialWs.mode] ?? "") : ""));
   const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [materialOutline, setMaterialOutline] = useState<MaterialOutline | null>(null);
+  const [outlineLoading, setOutlineLoading] = useState(false);
 
   const mountedRef = useRef(true);
   const lastCompletedRef = useRef<number>(initialWs.completedAt || 0);
@@ -241,6 +243,34 @@ export function useAIStudyAssistant({
     };
   }, [currentUser?.id, currentUser?.role]);
 
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const id = selectedMaterialId && selectedMaterialId !== "custom" ? selectedMaterialId : "";
+      if (!id) {
+        if (active) setMaterialOutline(null);
+        return;
+      }
+      if (active) setOutlineLoading(true);
+      try {
+        const res = await authFetch(`/api/materials/${id}/outline`);
+        if (!res.ok) {
+          if (active) setMaterialOutline(null);
+          return;
+        }
+        const data = (await res.json()) as MaterialOutline;
+        if (active) setMaterialOutline(data);
+      } catch {
+        if (active) setMaterialOutline(null);
+      } finally {
+        if (active) setOutlineLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [selectedMaterialId]);
+
   const handleDirectFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -349,6 +379,12 @@ export function useAIStudyAssistant({
     const isQuizMode = genMode === "quiz";
     const apiUrl = isQuizMode ? "/api/quizzes/generate" : "/api/ai/generate";
 
+    const selectedMaterial =
+      selectedMaterialId && selectedMaterialId !== "custom"
+        ? materials.find((m) => m.id === selectedMaterialId) ||
+          (initialMaterial && initialMaterial.id === selectedMaterialId ? initialMaterial : null)
+        : null;
+
     try {
       let body: Record<string, unknown>;
       if (isQuizMode) {
@@ -357,9 +393,9 @@ export function useAIStudyAssistant({
           numQuestions: quizTotal,
           difficulty: "medium",
           quizType: currentUser?.role === "teacher" ? "teacher" : "student",
-          subjectId: selectedMaterialId && selectedMaterialId !== "custom" ? selectedMaterialId : "",
-          subjectName: "",
-          materialId: undefined,
+          subjectId: selectedMaterial?.subjectId || "",
+          subjectName: selectedMaterial?.subjectName || "",
+          materialId: selectedMaterial?.id,
           createdById: currentUser?.id || "usr-1",
           createdByName: currentUser?.name || "User",
           attemptsAllowed: 0,
@@ -374,7 +410,7 @@ export function useAIStudyAssistant({
           save: false,
           flashcardCount: requestedFlashcardCount,
           quizCounts: genMode === "quiz" && Object.keys(explicitQuizCounts).length > 0 ? explicitQuizCounts : undefined,
-          materialId: selectedMaterialId && selectedMaterialId !== "custom" ? selectedMaterialId : undefined,
+          materialId: selectedMaterial?.id,
           createdById: currentUser?.id || "usr-1",
           createdByName: currentUser?.name || "User",
           userRole: currentUser?.role || "student",
@@ -667,6 +703,8 @@ export function useAIStudyAssistant({
     promptInputRef,
     selectedMaterialId,
     setSelectedMaterialId,
+    materialOutline,
+    outlineLoading,
     sourceText,
     setSourceText,
     prompt,

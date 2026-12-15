@@ -21,6 +21,7 @@ from models.material import AIGeneratedContentModel, MaterialModel
 from models.quiz import QuizModel, _replace_quiz_questions
 from models.subject import SubjectModel
 from services.material_service import _render_ai_resource_text
+from services.outline_service import material_quiz_context
 
 def _build_generated_resource(mode, data, text_content, created_at):
     """Generates AI content and returns it as a dict (shaped like the model to_dict).
@@ -57,9 +58,12 @@ def _build_generated_resource(mode, data, text_content, created_at):
             # The prompt is the single source of truth unless the UI sends explicit
             # per-format counts or a legacy total count.
             explicit_count = "quizCount" in data or "numQuestions" in data
+        allowed_topics = []
+        if material_id:
+            text_content, allowed_topics = material_quiz_context(material_id, text_content)
         questions = generate_quiz_with_groq(
             text_content, num_questions=num_questions, difficulty=difficulty, instructions=instructions,
-            require_count=not explicit_count, quiz_counts=quiz_counts,
+            require_count=not explicit_count, quiz_counts=quiz_counts, allowed_topics=allowed_topics,
         )
         ai_title = generate_title_with_groq("quiz", questions)
         quiz_title = data.get("title") or ai_title or f"AI Quiz: {_trim_preview(text_content)}..."

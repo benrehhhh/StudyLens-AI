@@ -5,6 +5,7 @@ import re
 import time
 
 from lib.constants import MAX_AI_FLASHCARDS, MAX_AI_QUESTIONS
+from lib.ebook_outline import clean_topic_name, resolve_topic_name
 
 try:
     # Official OpenAI Python SDK pointed at Groq's OpenAI-compatible endpoint (pip: openai)
@@ -395,6 +396,72 @@ def _topics_from_text(text, max_topics=4):
                 head = " ".join(chunk[0].split()[:8])
                 topics.append(head if head else "Core Concepts")
     return topics or ["Core Concepts"]
+
+
+def generate_outline_with_groq(text_content, max_topics=32):
+    """Asks the AI to recover a material's topic structure when it has no
+    embedded table of contents.
+
+    Returns a flat heading list ``[{"title", "level", "sourceRef"}]`` (level 0 =
+    chapter, level 1 = lesson/activity). Returns ``[]`` on any provider failure
+    so callers can fall back to heading heuristics without breaking upload.
+    """
+    text = (text_content or "").strip()
+    if not text:
+        return []
+    system_prompt = (
+        "You are StudyLens AI. You extract the hierarchical structure (table of "
+        "contents) of study material. Only use topics that actually appear in the "
+        "material; never invent chapters. Return valid JSON only."
+    )
+    prompt = (
+        "Extract the topic structure of this material as chapters with their "
+        "lessons/activities. Return a JSON object shaped exactly like:\n"
+        '{"topics": [{"title": "Chapter 1: ...", "children": [{"title": "Lesson ..."}]}]}\n'
+        "Use short, specific topic titles. Omit front matter (preface, index).\n\n"
+        f"Material:\n{text[:6000]}\n\nReturn ONLY the JSON object."
+    )
+    try:
+        parsed = _ai_json_call(prompt, system_prompt=system_prompt, temperature=0.2)
+    except GroqAPIError as e:
+        print(f"[Groq Outline] Outline extraction skipped: {getattr(e, 'code', 'ERROR')}")
+        return []
+    if not parsed:
+        return []
+
+    if isinstance(parsed, dict):
+        chapters = parsed.get("topics") or parsed.get("chapters") or parsed.get("outline") or []
+    elif isinstance(parsed, list):
+        chapters = parsed
+    else:
+        return []
+
+    headings = []
+
+    def add(title, level):
+        title = str(title or "").strip()
+        if title:
+            headings.append({"title": title, "level": level, "sourceRef": "ai-outline"})
+
+    for chapter in chapters or []:
+        if len(headings) >= max_topics:
+            break
+        if isinstance(chapter, str):
+            add(chapter, 0)
+            continue
+        if not isinstance(chapter, dict):
+            continue
+        add(chapter.get("title") or chapter.get("name"), 0)
+        children = chapter.get("children") or chapter.get("lessons") or chapter.get("topics") or []
+        for child in children or []:
+            if len(headings) >= max_topics:
+                break
+            if isinstance(child, str):
+                add(child, 1)
+            elif isinstance(child, dict):
+                add(child.get("title") or child.get("name"), 1)
+    return headings
+
 
 
 def _trim(text, max_len=120):
@@ -1385,16 +1452,19 @@ def _top_up_questions(qtype, target, text_content, difficulty, tickets):
     return items[:target]
 
 
-def _generate_composed_quiz(text_content, plan, difficulty, instructions, context):
+def _generate_composed_quiz(text_content, plan, difficulty, instructions, context, allowed_topics=None):
     """Generates a quiz composed of multiple question formats with exact counts.
 
     Each requested format is generated in its own small, type-specific AI batch whose
     shortfalls are topped up from the offline builders, so the returned set always
     contains exactly the planned number of items per format.
+
+    When ``allowed_topics`` is supplied, the prompt constrains the ``topicTag`` and the
+    result is normalized onto that taxonomy.
     """
     order = list(plan.keys())
     generated = {t: [] for t in order}
-    system_prompt = _composition_system_prompt()
+    system_prompt = _composition_system_prompt() + _topic_directive(allowed_topics)
     request_no = 0
     offline_reason = ""
     for qtype in order:
@@ -1437,7 +1507,7 @@ def _generate_composed_quiz(text_content, plan, difficulty, instructions, contex
     result = []
     for t in order:
         result.extend(generated[t])
-    return result[:sum(plan.values())]
+    return _enforce_topic_tags(result[:sum(plan.values())], allowed_topics)
 
 
 def _normalize_quiz_counts(quiz_counts):
@@ -1475,7 +1545,61 @@ def _normalize_quiz_counts(quiz_counts):
     return normalized
 
 
-def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficulty: str = "medium", instructions: str = "", context: list = None, require_count: bool = False, quiz_counts: dict = None) -> list:
+def _normalize_allowed_topics(allowed_topics):
+    """Clean/dedupe a topic list while preserving order."""
+    out = []
+    seen = set()
+    for raw in allowed_topics or []:
+        name = clean_topic_name(raw)
+        key = name.lower()
+        if name and key not in seen:
+            out.append(name)
+            seen.add(key)
+    return out
+
+
+def _topic_directive(allowed_topics):
+    """Prompt fragment constraining ``topicTag`` to a fixed taxonomy (or '')."""
+    names = _normalize_allowed_topics(allowed_topics)
+    if not names:
+        return ""
+    joined = "; ".join(names[:64])
+    return (
+        "\nTOPIC TAXONOMY (strict): every question must set \"topicTag\" to EXACTLY one "
+        f"of these topics, copied verbatim: {joined}.\n"
+        "Pick the topic whose lesson/chapter the question actually tests. Never invent a "
+        "new topic label or use a generic label when one of the listed topics fits.\n"
+    )
+
+
+def _enforce_topic_tags(items, allowed_topics, default_topic=None):
+    """Map every item's ``topicTag`` onto the allowed taxonomy.
+
+    Keeps the raw tag when no taxonomy is supplied (legacy behavior). When a
+    taxonomy is supplied, unresolved tags fall back to ``default_topic`` (the
+    chunk's own topic) and finally to the original tag so nothing is lost.
+    """
+    names = _normalize_allowed_topics(allowed_topics)
+    if not names or not isinstance(items, list):
+        return items
+    fallback = clean_topic_name(default_topic) if default_topic else None
+    if fallback and fallback not in names:
+        fallback = resolve_topic_name(fallback, names)
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        raw = item.get("topicTag") or item.get("topic")
+        resolved = resolve_topic_name(raw, names) if raw else None
+        if resolved:
+            item["topicTag"] = resolved
+        elif fallback:
+            item["topicTag"] = fallback
+        elif not item.get("topicTag"):
+            item["topicTag"] = names[0]
+    return items
+
+
+def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficulty: str = "medium", instructions: str = "", context: list = None, require_count: bool = False, quiz_counts: dict = None, allowed_topics: list = None) -> list:
     """
     Generates structured assessment questions classified strictly into Bloom's Taxonomy 6 cognitive levels:
 
@@ -1496,6 +1620,11 @@ def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficult
     """
     blooms_levels = ["Remembering", "Understanding", "Applying", "Analyzing", "Evaluating", "Creating"]
     context = context or []
+    allowed_topics = _normalize_allowed_topics(allowed_topics)
+    topic_directive = _topic_directive(allowed_topics)
+
+    def _finalize(items):
+        return _enforce_topic_tags(items, allowed_topics)
 
     # Auto-correct only genuinely misspelled quiz-type words in user's prompt text.
     # Do NOT touch correctly-spelled names like "multiple choice", "identification", "true/false".
@@ -1564,8 +1693,8 @@ def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficult
         explicit_order = [t for t in ("multiple_choice", "identification", "true_false") if t in explicit_counts]
         explicit_plan = _resolve_quiz_plan(explicit_order, explicit_counts)
         if explicit_plan:
-            composed = _generate_composed_quiz(text_content, explicit_plan, difficulty, instructions, context)
-            return _randomize_mc_correct_answer(_merge_context_and_new(context, composed, "q"))
+            composed = _generate_composed_quiz(text_content, explicit_plan, difficulty, instructions, context, allowed_topics)
+            return _finalize(_randomize_mc_correct_answer(_merge_context_and_new(context, composed, "q")))
 
     # Honor requested question formats. The instruction (Prompt box) is the primary
     # source; the raw source text is scanned too for mobile/prompt-only flows, but only
@@ -1583,8 +1712,8 @@ def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficult
         overall_count = _extract_overall_count(instructions) or _extract_overall_count(raw_text_content)
         plan = _resolve_quiz_plan(ordered_types, type_counts, overall_count)
         if plan:
-            composed = _generate_composed_quiz(text_content, plan, difficulty, instructions, context)
-            return _randomize_mc_correct_answer(_merge_context_and_new(context, composed, "q"))
+            composed = _generate_composed_quiz(text_content, plan, difficulty, instructions, context, allowed_topics)
+            return _finalize(_randomize_mc_correct_answer(_merge_context_and_new(context, composed, "q")))
 
     # No formats named: the prompt's overall count (e.g. "make 20 questions") sets the
     # total when present. If the prompt has neither a format nor a count, fall back to
@@ -1622,6 +1751,7 @@ def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficult
         "education theory, or generic test-taking concepts. The words used to describe a "
         "question format are NOT the subject of the questions. If the material lacks enough "
         "relevant content, generate fewer on-topic questions rather than off-topic ones."
+        f"{topic_directive}"
     )
 
     chunks = _generation_chunks(text_content, 4000)
@@ -1654,6 +1784,7 @@ def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficult
                 '- "correctAnswer" must be the index of the exactly-correct option; make sure only ONE option is correct.\n'
                 "- Vary the correct answer position across questions (mix indices 0, 1, 2, 3) — never always place the correct option first.\n"
                 '- The "explanation" must explain the concept in your OWN words and may briefly cite the material; do not start it with "From the material:" quoting a full sentence.\n'
+                f"{topic_directive}"
                 f"{_instruction_directive(instructions)}"
                 f"{existing_block}"
                 f"\nMaterial Text (request {request_no}):\n{chunk}\n\n"
@@ -1666,7 +1797,7 @@ def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficult
             except GroqOfflineError as e:
                 mark_offline_fallback(e.code or "OFFLINE_USED")
                 fallback_new = _build_quiz_fallback(text_content, num_questions, difficulty, context)
-                return _randomize_mc_correct_answer(_merge_context_and_new(context, fallback_new, "q"))
+                return _finalize(_randomize_mc_correct_answer(_merge_context_and_new(context, fallback_new, "q")))
             if isinstance(parsed, list) and parsed:
                 questions.extend(parsed)
                 added = True
@@ -1674,13 +1805,13 @@ def generate_quiz_with_groq(text_content: str, num_questions: int = 5, difficult
             break
 
     if len(questions) >= 1:
-        return _randomize_mc_correct_answer(_merge_context_and_new(context, questions[:num_questions], "q"))
+        return _finalize(_randomize_mc_correct_answer(_merge_context_and_new(context, questions[:num_questions], "q")))
 
     # Degrade to content-derived questions grounded in the actual material.
     print("[Groq Quiz] Falling back to content-derived question generation.")
     mark_offline_fallback()
     fallback_new = _build_quiz_fallback(text_content, num_questions, difficulty, context)
-    return _randomize_mc_correct_answer(_merge_context_and_new(context, fallback_new, "q"))
+    return _finalize(_randomize_mc_correct_answer(_merge_context_and_new(context, fallback_new, "q")))
 
 
 def generate_flashcards_with_groq(text_content: str, count: int = 5, instructions: str = "", context: list = None) -> list:

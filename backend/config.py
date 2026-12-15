@@ -215,7 +215,15 @@ ALLOWED_MATERIAL_EXTENSIONS = {
 
 # Hard cap on the pages/memory parsed from any single uploaded PDF, so a giant
 # "zip-bomb style" document can't exhaust memory during text extraction.
-MAX_EXTRACT_PAGES = 300
+MAX_EXTRACT_PAGES = int(os.getenv("MAX_EXTRACT_PAGES", "800"))
+
+# Character caps for extracted text. The stored/preview text stays small enough
+# for a MySQL TEXT column; large books are sliced chapter-by-chapter into
+# per-topic excerpts (see services/outline_service.py), so the transient full
+# extract can be much larger without ever being persisted in one column.
+MAX_MATERIAL_TEXT_CHARS = int(os.getenv("MAX_MATERIAL_TEXT_CHARS", "12000"))
+MAX_OUTLINE_TEXT_CHARS = int(os.getenv("MAX_OUTLINE_TEXT_CHARS", "400000"))
+MAX_TOPIC_TEXT_CHARS = int(os.getenv("MAX_TOPIC_TEXT_CHARS", "12000"))
 
 # Hardened CORS: only known frontend origins may call the API. The Vite dev
 # server runs on localhost:3000 by default; add LAN/host origin(s) via

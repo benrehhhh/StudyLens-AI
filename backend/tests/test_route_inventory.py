@@ -51,6 +51,8 @@ EXPECTED_RULES = {
     ("/api/materials/<material_id>/convert-to-pdf", "GET"),
     ("/api/materials/<material_id>/download", "GET"),
     ("/api/materials/<material_id>/flag", "POST"),
+    ("/api/materials/<material_id>/outline", "GET"),
+    ("/api/materials/<material_id>/outline/rebuild", "POST"),
     ("/api/materials/<material_id>/view", "GET"),
     ("/api/materials/<material_id>/view-token", "POST"),
     ("/api/materials/extract", "POST"),

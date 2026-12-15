@@ -9,8 +9,10 @@ from controllers.materials_controller import (
     extract_material_text,
     flag_material,
     get_material_flags,
+    get_material_outline,
     get_materials,
     issue_material_view_token_for_material,
+    rebuild_material_outline,
     resolve_material_flag,
     save_ai_resource_as_material,
     update_material,
@@ -87,6 +89,18 @@ def delete_material_route(material_id):
 @require_roles("admin")
 def flag_material_route(material_id):
     return flag_material(material_id)
+
+
+@bp.route("/api/materials/<material_id>/outline", methods=["GET"])
+@require_auth
+def get_material_outline_route(material_id):
+    return get_material_outline(material_id)
+
+
+@bp.route("/api/materials/<material_id>/outline/rebuild", methods=["POST"])
+@require_auth
+def rebuild_material_outline_route(material_id):
+    return rebuild_material_outline(material_id)
 
 
 @bp.route("/api/material-flags", methods=["GET"])

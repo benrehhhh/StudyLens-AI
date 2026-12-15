@@ -33,6 +33,7 @@ from models import (
     StudentSubjectModel,
     SubjectModel,
     SystemSettingModel,
+    TopicModel,
     UserModel,
 )
 
@@ -57,6 +58,7 @@ ALL_MODELS = [
     StudentSubjectModel,
     SubjectModel,
     SystemSettingModel,
+    TopicModel,
     UserModel,
 ]
 

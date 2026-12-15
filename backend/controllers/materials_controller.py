@@ -13,7 +13,12 @@ from flask import jsonify, request, send_file
 from sqlalchemy.orm import selectinload
 
 from cloud_storage import upload_file_to_cloud, get_signed_download_url
-from config import ALLOWED_MATERIAL_EXTENSIONS, _UPLOADS_DIR
+from config import (
+    ALLOWED_MATERIAL_EXTENSIONS,
+    MAX_MATERIAL_TEXT_CHARS,
+    MAX_OUTLINE_TEXT_CHARS,
+    _UPLOADS_DIR,
+)
 from db import session as db_session
 from db.session import _commit_or_warn
 from extensions import db
@@ -35,6 +40,11 @@ from services.material_service import (
     _resolve_material_flags,
 )
 from services.notification_service import _create_notification
+from services.outline_service import (
+    build_material_outline,
+    ensure_material_outline,
+    material_topic_tree,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -538,11 +548,14 @@ def upload_material():
 
     file_size = f"{len(file_bytes)//1024} KB" if file_bytes else "—"
 
-    extracted_text = _extract_text_from_file(file_bytes, file_ext) if file_bytes else ""
-    if not extracted_text:
-        extracted_text = _clean_extracted_text(text_input)
-    if not extracted_text:
-        extracted_text = _clean_extracted_text(f"{title}. {description}")
+    # Extract the full text transiently for chapter slicing, but store only a
+    # small preview so the TEXT column stays within limits.
+    full_text = _extract_text_from_file(file_bytes, file_ext, max_chars=MAX_OUTLINE_TEXT_CHARS) if file_bytes else ""
+    if not full_text:
+        full_text = _clean_extracted_text(text_input, max_chars=MAX_OUTLINE_TEXT_CHARS)
+    if not full_text:
+        full_text = _clean_extracted_text(f"{title}. {description}", max_chars=MAX_OUTLINE_TEXT_CHARS)
+    extracted_text = _clean_extracted_text(full_text, max_chars=MAX_MATERIAL_TEXT_CHARS)
 
     new_mat = MaterialModel(
         material_id=generate_id("mat"),
@@ -563,6 +576,14 @@ def upload_material():
     db.session.add(new_mat)
     if sub: sub.material_count += 1
     _commit_or_warn("material upload")
+
+    # Build the topic taxonomy from the document's own structure so quiz items
+    # can later be tagged to real chapters/lessons. Best-effort: upload already
+    # succeeded, so an outline failure must never break the request.
+    try:
+        build_material_outline(new_mat, file_bytes=file_bytes, ext=file_ext, text_override=full_text)
+    except Exception as e:
+        print(f"[Outline] Could not build outline for {new_mat.material_id}: {e}")
 
     log_action(uploader_id, uploaded_by, uploader_role, "MATERIAL_UPLOAD", f"Uploaded '{title}' ({file_ext}) to Cloud Storage")
     return jsonify(new_mat.to_dict()), 201
@@ -845,3 +866,51 @@ def resolve_material_flag(flag_id):
 
     _resolve_material_flags(flag.material_id, user_id, resolution_note or None, actor_role=role)
     return jsonify(flag.to_dict()), 200
+
+
+def get_material_outline(material_id):
+    """Return the material's topic taxonomy (chapters -> lessons/activities)."""
+    mat = db.session.get(MaterialModel, material_id)
+    if not mat:
+        return jsonify({"error": "Material not found.", "code": "NOT_FOUND"}), 404
+    current_user = getattr(request, "current_user", None) or {}
+    if not material_access_allowed(mat, current_user):
+        return jsonify({"error": "You do not have access to this material.", "code": "FORBIDDEN"}), 403
+
+    ensure_material_outline(mat)
+    rows = material_topic_tree(mat.material_id)
+    return jsonify({
+        "materialId": mat.material_id,
+        "status": mat.outline_status or "none",
+        "tree": rows,
+        "topics": [row.name for row in materials_topics_flat(mat.material_id)],
+    })
+
+
+def rebuild_material_outline(material_id):
+    """Regenerate a material's topic taxonomy from its stored text/structure."""
+    mat = db.session.get(MaterialModel, material_id)
+    if not mat:
+        return jsonify({"error": "Material not found.", "code": "NOT_FOUND"}), 404
+    current_user = getattr(request, "current_user", None) or {}
+    role = current_user.get("role") or ""
+    user_id = current_user.get("id") or ""
+    if role not in ("teacher", "admin") or not material_access_allowed(mat, current_user):
+        return jsonify({"error": "Only the material's instructor may rebuild its outline.", "code": "FORBIDDEN"}), 403
+    if role == "admin":
+        return jsonify({"error": "Administrators have read-only access to materials.", "code": "FORBIDDEN"}), 403
+
+    build_material_outline(mat, use_ai=True)
+    rows = material_topic_tree(mat.material_id)
+    log_action(user_id, mat.uploaded_by, role, "MATERIAL_OUTLINE_REBUILD", f"Rebuilt topic outline for '{mat.title}'")
+    return jsonify({
+        "materialId": mat.material_id,
+        "status": mat.outline_status or "none",
+        "tree": rows,
+        "topics": [row.name for row in materials_topics_flat(mat.material_id)],
+    })
+
+
+def materials_topics_flat(material_id):
+    from services.outline_service import get_material_topics
+    return get_material_topics(material_id)

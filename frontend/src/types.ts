@@ -290,11 +290,31 @@ export interface Reviewer {
   createdAt: string;
 }
 
+export type TopicMasteryStatus = "strong" | "developing" | "weak" | "insufficient";
+
 export interface TopicPerformance {
   topic: string;
   totalQuestions: number;
   correctAnswers: number;
   accuracyPercentage: number;
+  sampleSize?: number;
+  status?: TopicMasteryStatus;
+}
+
+export interface MaterialTopicNode {
+  id: string;
+  name: string;
+  normalizedKey: string;
+  parentId: string | null;
+  orderIndex: number;
+  children: MaterialTopicNode[];
+}
+
+export interface MaterialOutline {
+  materialId: string;
+  status: string;
+  tree: MaterialTopicNode[];
+  topics: string[];
 }
 
 export interface MasteredTopic {
@@ -310,6 +330,7 @@ export interface StudentProgress {
   totalPersonalMaterialsUploaded: number;
   totalFlashcardDecksGenerated: number;
   topicPerformances: TopicPerformance[];
+  chapterRollup?: TopicPerformance[];
   weakTopics: string[];
   strongTopics: string[];
   masteredTopics?: MasteredTopic[];

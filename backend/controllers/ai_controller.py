@@ -41,6 +41,7 @@ from services.ai_content_service import (
 from services.ai_service import _save_ai_generated_content
 from services.analytics_service import _build_student_learning_profile
 from services.log_service import log_action
+from services.outline_service import material_quiz_context
 
 def generate_quiz_ai():
     data = request.json or {}
@@ -72,6 +73,12 @@ def generate_quiz_ai():
     if rate_err:
         return rate_err
     text_content = data.get("textContent", "Graph traversal BFS and DFS algorithms.")
+    # If the request is grounded in a saved material, use its chapter excerpts and
+    # constrain topic tags to the material's own taxonomy.
+    material_id = data.get("materialId")
+    allowed_topics = []
+    if material_id:
+        text_content, allowed_topics = material_quiz_context(material_id, text_content)
     _require_within_max(data.get("numQuestions", 5), MAX_AI_QUESTIONS)
     num_questions = _clamp_count(data.get("numQuestions", 5), fallback=5, maximum=MAX_AI_QUESTIONS)
     difficulty = data.get("difficulty", "medium")
@@ -82,7 +89,10 @@ def generate_quiz_ai():
     else:
         quiz_counts = None
 
-    questions = generate_quiz_with_groq(text_content, num_questions=num_questions, difficulty=difficulty, quiz_counts=quiz_counts)
+    questions = generate_quiz_with_groq(
+        text_content, num_questions=num_questions, difficulty=difficulty,
+        quiz_counts=quiz_counts, allowed_topics=allowed_topics,
+    )
 
     generated_quiz_type = data.get("quizType", "teacher")
     is_teacher_quiz = generated_quiz_type == "teacher"

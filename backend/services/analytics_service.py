@@ -4,6 +4,7 @@ import datetime
 import json
 
 from extensions import db
+from lib.ebook_outline import normalize_topic_key
 from lib.validation import _json_loads
 from models import (
     AIGeneratedContentModel,
@@ -11,9 +12,24 @@ from models import (
     QuizAttemptModel,
     QuizModel,
     StudentProgressModel,
+    TopicModel,
 )
 
 MASTERY_THRESHOLD = 70
+# A topic needs at least this many graded items before "strong/weak" is claimed,
+# so a single lucky (or unlucky) answer never mislabels a learner.
+MIN_TOPIC_SAMPLE = 3
+
+
+def classify_topic(entry, mastery=None, min_sample=None):
+    """Return ``insufficient`` | ``strong`` | ``weak`` for a topic stat entry."""
+    mastery = MASTERY_THRESHOLD if mastery is None else mastery
+    min_sample = MIN_TOPIC_SAMPLE if min_sample is None else min_sample
+    total = int(entry.get("total") or 0)
+    accuracy = entry.get("accuracyPercentage") or 0
+    if total < min_sample:
+        return "insufficient"
+    return "strong" if accuracy >= mastery else "weak"
 
 def _build_student_learning_profile(student_id, subject_id=None):
     """Aggregates quiz attempt analytics + progress into a profile for the AI advisor."""
@@ -89,7 +105,36 @@ def _aggregate_topic_performance(attempts):
                 entry["correct"] += 1
     for t, d in topic_map.items():
         d["accuracyPercentage"] = round((d["correct"] / d["total"]) * 100) if d["total"] else 0
+        d["sampleSize"] = d["total"]
+        d["status"] = classify_topic(d)
     return topic_map
+
+
+def _topic_parent_index():
+    """Map a child topic's normalized key to its parent (chapter) display name."""
+    rows = TopicModel.query.all()
+    by_id = {row.topic_id: row for row in rows}
+    parent_by_key = {}
+    for row in rows:
+        if row.parent_id and row.parent_id in by_id:
+            parent_by_key[row.normalized_key or normalize_topic_key(row.name)] = by_id[row.parent_id].name
+    return parent_by_key
+
+
+def _rollup_topic_performance(topic_map):
+    """Aggregate per-topic stats up to their chapter/parent topic."""
+    parent_by_key = _topic_parent_index()
+    rollup = {}
+    for topic, d in (topic_map or {}).items():
+        parent = parent_by_key.get(normalize_topic_key(topic)) or topic
+        entry = rollup.setdefault(parent, {"total": 0, "correct": 0})
+        entry["total"] += int(d.get("total") or 0)
+        entry["correct"] += int(d.get("correct") or 0)
+    for d in rollup.values():
+        d["accuracyPercentage"] = round((d["correct"] / d["total"]) * 100) if d["total"] else 0
+        d["sampleSize"] = d["total"]
+        d["status"] = classify_topic(d)
+    return rollup
 
 
 _IMPACT_PHASES = ("pre_test", "post_test", "retention")

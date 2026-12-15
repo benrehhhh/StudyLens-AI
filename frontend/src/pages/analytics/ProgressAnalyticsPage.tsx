@@ -346,6 +346,59 @@ setExportingPDF(false);
         </div>
       </div>
 
+      {(progress?.chapterRollup?.length ?? 0) > 0 && (
+        <div className="bg-card p-6 rounded-2xl border border-border shadow-xs space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-foreground">Chapter Mastery</h3>
+              <p className="text-[11px] text-muted-foreground">
+                Questions are tagged to book chapters. Chapters need {3}+ graded questions before
+                they are classified.
+              </p>
+            </div>
+            <Gauge className="w-4 h-4 text-muted-foreground" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {(progress?.chapterRollup ?? []).map((chapter) => {
+              const status = chapter.status ?? "insufficient";
+              const style =
+                status === "strong"
+                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                  : status === "weak"
+                    ? "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30"
+                    : status === "developing"
+                      ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
+                      : "bg-muted/40 text-muted-foreground border-border";
+              const label =
+                status === "strong"
+                  ? "Strong"
+                  : status === "weak"
+                    ? "Needs review"
+                    : status === "developing"
+                      ? "Developing"
+                      : "Not enough data";
+              return (
+                <div
+                  key={chapter.topic}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/20 px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-[12px] font-bold text-foreground">{chapter.topic}</p>
+                    <p className="text-[10px] text-muted-foreground">
+                      {chapter.accuracyPercentage}% · {chapter.correctAnswers}/{chapter.totalQuestions} correct
+                      {typeof chapter.sampleSize === "number" ? ` · n=${chapter.sampleSize}` : ""}
+                    </p>
+                  </div>
+                  <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${style}`}>
+                    {label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Study Recommendations */}
       <div className="bg-card p-6 rounded-2xl border border-border shadow-xs space-y-4">
         <h3 className="text-base font-bold text-foreground">Recommendations</h3>
