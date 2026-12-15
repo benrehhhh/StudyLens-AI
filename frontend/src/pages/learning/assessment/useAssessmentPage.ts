@@ -56,6 +56,7 @@ export function useAssessmentPage() {
   // Filter Tab & Subject State
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string>("all");
   const [quizPage, setQuizPage] = useState(1);
+  const [downloadDropdownOpen, setDownloadDropdownOpen] = useState(false);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -242,6 +243,12 @@ export function useAssessmentPage() {
         ]);
         if (qRes.ok && isSubscribed) {
           const qData = await qRes.json();
+          // Newest quizzes first (latest created or edited at the top).
+          qData.sort((a, b) => {
+            const aTime = new Date(a.createdAt || 0).getTime();
+            const bTime = new Date(b.createdAt || 0).getTime();
+            return bTime - aTime;
+          });
           setQuizzes(qData);
         }
         if (sRes.ok && isSubscribed) {
@@ -532,7 +539,7 @@ export function useAssessmentPage() {
     setEditTitle(quiz.title);
     setEditDescription(quiz.description || "");
     // Personal practice drills stay subjectless: never silently assign one.
-    setEditSubjectId(quiz.quizType === "student" ? quiz.subjectId || "" : quiz.subjectId || (subjects[0] ? subjects[0].id : "sub-101"));
+    setEditSubjectId(quiz.subjectId || "");
     setEditQuizType(quiz.quizType || "teacher");
     setEditTimeLimit(quiz.timeLimitMinutes || 15);
     setEditLimitAttempts((quiz.attemptsAllowed || 0) > 0);
@@ -589,7 +596,30 @@ export function useAssessmentPage() {
 
       if (res.ok) {
         const updated = await res.json();
-        setQuizzes((prev) => prev.map((q) => (q.id === editingQuiz.id ? updated : q)));
+        setQuizzes((prev) => {
+          const others = prev.filter((q) => q.id !== editingQuiz.id);
+          return [updated, ...others];
+        });
+
+        // --- Reset any in-progress attempt for this quiz so students cannot
+        // resume the old attempt after the quiz has been edited. They must
+        // start over from Question 1. ---
+        const userId = currentUser?.id || "guest";
+        localStorage.removeItem(`studylens_quiz_progress_${userId}_${editingQuiz.id}`);
+        setSavedProgresses((prev) => {
+          const copy = { ...prev };
+          delete copy[editingQuiz.id];
+          return copy;
+        });
+        if (activeQuiz?.id === editingQuiz.id) {
+          setActiveQuiz(null);
+          setCurrentQIndex(0);
+          setUserAnswers({});
+          setCompletedAttempt(null);
+          setTargetEndTime(null);
+          setSubmitError(null);
+        }
+
         setEditingQuiz(null);
         if (updated?.reviewStatus === "pending" && editingQuiz.reviewStatus !== "pending") {
           showToast("Quiz saved. Because the questions changed, it is back in the review queue and unpublished until approved.", "info");
@@ -780,7 +810,7 @@ export function useAssessmentPage() {
   };
 
   const handleAssignQuizSubject = async () => {
-    if (!assignQuiz || !assignQuizSubjectId) {
+    if (!assignQuiz) {
       setAssignQuizMsg("Please select an assigned subject.");
       return;
     }
@@ -793,14 +823,16 @@ export function useAssessmentPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           subjectId: assignQuizSubjectId,
-          subjectName: selectedSubject ? `${selectedSubject.code} - ${selectedSubject.name}` : assignQuiz.subjectName,
+          subjectName: assignQuizSubjectId && selectedSubject
+            ? `${selectedSubject.code} - ${selectedSubject.name}`
+            : "",
         }),
       });
       if (res.ok) {
         const updated = await res.json();
         setQuizzes((prev) => prev.map((q) => (q.id === assignQuiz.id ? updated : q)));
         setAssignQuiz(null);
-        showToast("Subject assigned to quiz.");
+        showToast("Subject updated.");
       } else {
         const body = await res.json().catch(() => ({}));
         showToast(typeof body?.error === "string" ? body.error : "Could not assign the subject. Please try again.", "error");
@@ -835,6 +867,83 @@ export function useAssessmentPage() {
       showToast("Could not delete the quiz. Please try again.", "error");
     } finally {
       setQuizToDelete(null);
+    }
+  };
+
+  const handleDownloadQuiz = async (quiz: Quiz, format: "aiken" | "gift" | "pdf") => {
+    setDownloadDropdownOpen(false);
+
+    if (!quiz.id) {
+      showToast("Quiz has not been saved yet. Please save it before exporting.", "error");
+      return;
+    }
+
+    let downloaded = false;
+    try {
+      if (format === "pdf") {
+        const res = await authFetch(`/api/quizzes/${encodeURIComponent(quiz.id)}/download-pdf`);
+        if (!res.ok) throw new Error(`Server returned status ${res.status}`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        const slug = (quiz.title || "quiz").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "quiz";
+        link.href = url;
+        link.download = `${slug}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        downloaded = true;
+        showToast("Quiz PDF downloaded.");
+        return;
+      }
+
+      const endpoint = format === "gift" ? "export-gift" : "export-aiken";
+      const res = await authFetch(`/api/quizzes/${quiz.id}/${endpoint}`);
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        showToast(
+          typeof body?.error === "string"
+            ? body.error
+            : `Could not export this quiz to ${format}.`,
+          "error"
+        );
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const slug = (quiz.title || "quiz").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "quiz";
+      link.href = url;
+      link.download = `${slug}-${format}.txt`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      downloaded = true;
+
+      const skipped = Number(res.headers.get(format === "gift" ? "X-Gift-Warnings" : "X-Aiken-Warnings") || 0);
+      if (format === "gift") {
+        if (skipped > 0) {
+          showToast(`GIFT file downloaded. ${skipped} item(s) could not be exported.`, "info");
+        } else {
+          showToast("GIFT file downloaded. It includes all question types and can be imported into Moodle.");
+        }
+      } else {
+        if (skipped > 0) {
+          showToast(
+            `Aiken file downloaded. ${skipped} item(s) were skipped (identification or multiple-answer questions cannot be represented in Aiken).`,
+            "info"
+          );
+        } else {
+          showToast("Aiken file downloaded. It can be imported into Moodle.");
+        }
+      }
+    } catch (err) {
+      if (!downloaded) {
+        console.error(`${format} export error:`, err);
+        showToast(`Could not export this quiz to ${format}.`, "error");
+      }
     }
   };
 
@@ -965,6 +1074,9 @@ export function useAssessmentPage() {
     openAssignQuizSubject,
     handleAssignQuizSubject,
     handleConfirmDeleteQuiz,
+    downloadDropdownOpen,
+    setDownloadDropdownOpen,
+    handleDownloadQuiz,
     handleQuizCreated,
     visibleQuizzes,
   };

@@ -25,8 +25,8 @@ interface AssessmentCatalogProps {
   onOpenEdit: (quiz: Quiz) => void;
   onRequestDelete: (quiz: Quiz) => void;
   onDownloadQuizPdf: (quizId: string, quizTitle: string) => void;
-  onDownloadAiken: (quiz: Quiz) => void;
   onOpenReview: (quiz: Quiz, notice?: string | null) => void;
+  onDownloadQuiz: (quiz: Quiz, format: "aiken" | "gift" | "pdf") => void;
 }
 
 export function AssessmentCatalog({
@@ -49,8 +49,8 @@ export function AssessmentCatalog({
   onOpenEdit,
   onRequestDelete,
   onDownloadQuizPdf,
-  onDownloadAiken,
   onOpenReview,
+  onDownloadQuiz,
 }: AssessmentCatalogProps) {
   const now = useTickingClock(Object.keys(savedProgresses).length > 0 ? 1000 : 60000);
   const activeSaved = Object.values(savedProgresses).find((p) => {
@@ -182,8 +182,8 @@ export function AssessmentCatalog({
               onOpenEdit={onOpenEdit}
               onRequestDelete={onRequestDelete}
               onDownloadQuizPdf={onDownloadQuizPdf}
-              onDownloadAiken={onDownloadAiken}
               onOpenReview={onOpenReview}
+              onDownloadQuiz={onDownloadQuiz}
             />
           ))
         )}

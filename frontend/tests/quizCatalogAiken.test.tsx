@@ -55,6 +55,9 @@ describe("QuizCatalogCard review and export actions", () => {
     expect(props.onOpenReview).toHaveBeenCalledWith(quiz);
   });
 
+});
+
+describe("QuizCatalogCard Aiken export", () => {
   it("triggers the Aiken export action", () => {
     const props = renderCard();
     fireEvent.click(screen.getByTitle("Export to Aiken format (Moodle import)"));

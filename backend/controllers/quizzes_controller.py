@@ -10,9 +10,12 @@ from flask import jsonify, request, send_file
 from db.session import _commit_or_warn
 from extensions import db
 from lib.aiken import quiz_to_aiken
+from lib.gift import quiz_to_gift
 from lib.auth import require_auth, require_roles
 from lib.id import generate_id
+from lib.constants import MAX_AI_QUESTIONS
 from lib.quiz import _answer_index, normalize_quiz_questions
+from lib.quiz_import import parse_quiz_file
 from lib.quiz_review import evaluate_quiz_quality
 from lib.validation import _clamp_attempts, _reveal_answers
 from models.quiz import (
@@ -99,12 +102,7 @@ def get_quizzes():
     })
 
 def _quiz_download_forbidden(quiz, role, user_id):
-    """Shared download-permission check for PDF and Aiken exports.
-
-    Teachers may download only quizzes they personally created. Students may
-    download only the practice quizzes they generated themselves - never a
-    teacher-assigned course quiz.
-    """
+    """Shared download-permission check for quiz exports."""
     if role == "student":
         if quiz.quiz_type != "student" or quiz.teacher_id != user_id:
             return jsonify({"error": "Students can only download quizzes they generated themselves.", "code": "FORBIDDEN"}), 403
@@ -163,7 +161,9 @@ def export_quiz_aiken(quiz_id):
 
     current_user = getattr(request, "current_user", None) or {}
     forbidden = _quiz_download_forbidden(
-        quiz, current_user.get("role") or "", current_user.get("id") or ""
+        quiz,
+        current_user.get("role") or "",
+        current_user.get("id") or "",
     )
     if forbidden:
         return forbidden
@@ -222,11 +222,6 @@ def review_quiz(quiz_id):
     if decision not in ("approve", "reject"):
         return jsonify({"error": "decision must be 'approve' or 'reject'.", "code": "BAD_REQUEST"}), 400
 
-    try:
-        questions = json.loads(quiz.questions_json or "[]")
-    except Exception:
-        questions = []
-
     now = datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
     notes = str(data.get("notes") or "").strip()
 
@@ -268,6 +263,382 @@ def review_quiz(quiz_id):
         f"{'Approved' if decision == 'approve' else 'Rejected'} quiz '{quiz.title}'",
     )
     return jsonify(quiz.to_dict()), 200
+
+
+def export_quiz_gift(quiz_id):
+    """Download a quiz as GIFT text for import into Moodle or other LMSs.
+
+    GIFT supports multiple_choice, true_false, and identification items
+    in a single file, so nothing is skipped by type.
+    """
+    quiz = db.session.get(QuizModel, quiz_id)
+    if not quiz:
+        return jsonify({"error": "Quiz not found.", "code": "NOT_FOUND"}), 404
+
+    current_user = getattr(request, "current_user", None) or {}
+    forbidden = _quiz_download_forbidden(
+        quiz,
+        current_user.get("role") or "",
+        current_user.get("id") or "",
+    )
+    if forbidden:
+        return forbidden
+
+    try:
+        questions = json.loads(quiz.questions_json or "[]")
+    except Exception:
+        questions = []
+
+    gift_text, warnings = quiz_to_gift(questions)
+    if not gift_text.strip():
+        return jsonify({
+            "error": "No questions to export.",
+            "code": "NO_GIFT_QUESTIONS",
+            "warnings": warnings,
+        }), 400
+
+    response = send_file(
+        BytesIO(gift_text.encode("utf-8")),
+        mimetype="text/plain; charset=utf-8",
+        as_attachment=True,
+        download_name=f"{_quiz_slug(quiz.title)[:60]}-gift.txt",
+    )
+    response.headers["X-Gift-Items"] = str(gift_text.count("::"))
+    response.headers["X-Gift-Warnings"] = str(len(warnings))
+    return response
+
+
+def import_quiz_from_file():
+    """Import a quiz from an uploaded Aiken/GIFT/CSV file.
+
+    Expects multipart/form-data with:
+      - file: the quiz file (.txt, .gift, .csv)
+      - title: quiz title (required)
+      - subjectId: optional subject id
+      - subjectName: optional subject name
+      - materialId: optional source material id
+
+    Returns the created QuizModel dict (201) or an error (400/403/413).
+    """
+    current_user = getattr(request, "current_user", None) or {}
+    user_role = current_user.get("role") or ""
+    if user_role not in ("teacher", "admin"):
+        return jsonify({
+            "error": "Only instructors can import course quizzes.",
+            "code": "FORBIDDEN",
+        }), 403
+
+    if "file" not in request.files:
+        return jsonify({"error": "No file uploaded.", "code": "BAD_REQUEST"}), 400
+
+    uploaded = request.files["file"]
+    if not uploaded or not uploaded.filename:
+        return jsonify({"error": "No file selected.", "code": "BAD_REQUEST"}), 400
+
+    title = (request.form.get("title") or "").strip()
+    if not title:
+        return jsonify({"error": "Quiz title is required.", "code": "BAD_REQUEST"}), 400
+
+    subject_id = request.form.get("subjectId") or ""
+    subject_name = request.form.get("subjectName") or ""
+    material_id = request.form.get("materialId") or None
+
+    # Read file content.
+    try:
+        content = uploaded.read().decode("utf-8")
+    except UnicodeDecodeError:
+        return jsonify({
+            "error": "File is not valid UTF-8 text.",
+            "code": "BAD_REQUEST",
+        }), 400
+
+    questions, warnings, fmt = parse_quiz_file(uploaded.filename, content)
+    if not questions:
+        return jsonify({
+            "error": "No parseable questions found in file.",
+            "code": "NO_PARSEABLE_QUESTIONS",
+            "warnings": warnings,
+            "format": fmt,
+        }), 400
+
+    if len(questions) > MAX_AI_QUESTIONS:
+        questions = questions[:MAX_AI_QUESTIONS]
+        warnings.append(
+            f"Trimmed to {MAX_AI_QUESTIONS} questions (import cap)."
+        )
+
+    questions = normalize_quiz_questions(questions)
+
+    # Subject ownership check for teachers.
+    subject = None
+    if subject_id:
+        subject = db.session.get(SubjectModel, subject_id)
+        if user_role == "teacher" and subject_id not in ("", "personal"):
+            if not subject or subject.teacher_id != current_user.get("id"):
+                return jsonify({
+                    "error": "You can only import quizzes into a subject assigned to you.",
+                    "code": "FORBIDDEN",
+                }), 403
+        if not subject_name and subject:
+            subject_name = f"{subject.subject_code} - {subject.subject_name}"
+
+    created_by_id = current_user.get("id") or "usr-teacher-1"
+    created_by_name = current_user.get("name") or "Faculty Instructor"
+    quiz_type = "teacher" if user_role == "teacher" else "student"
+
+    new_quiz = QuizModel(
+        quiz_id=generate_id("quiz"),
+        teacher_id=created_by_id,
+        title=title,
+        description=f"Imported from {uploaded.filename} ({fmt} format)",
+        status="active",
+        subject_id=subject_id or "",
+        subject_name=subject_name or "",
+        material_id=material_id,
+        created_by_name=created_by_name,
+        quiz_type=quiz_type,
+        questions_json=json.dumps(questions),
+        is_published=True,
+        time_limit_minutes=15,
+        pass_percentage=70,
+        difficulty="medium",
+        attempts_allowed=0,
+        reveal_answers=True,
+        layout_mode="paged",
+        questions_per_page=3,
+        deadline=None,
+        created_at=datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+    )
+    db.session.add(new_quiz)
+    _replace_quiz_questions(new_quiz.quiz_id, questions)
+    _commit_or_warn("quiz import")
+    if new_quiz.is_published and quiz_type == "teacher" and subject_id not in ("", "personal"):
+        _fan_out_quiz_notification(new_quiz)
+        _commit_or_warn("quiz publish notifications")
+    log_action(created_by_id, created_by_name, quiz_type, "QUIZ_IMPORT",
+               f"Imported quiz '{title}' from {uploaded.filename}")
+    return jsonify({
+        **new_quiz.to_dict(),
+        "importWarnings": warnings,
+        "importFormat": fmt,
+    }), 201
+    """
+    quiz = db.session.get(QuizModel, quiz_id)
+    if not quiz:
+        return jsonify({"error": "Quiz not found.", "code": "NOT_FOUND"}), 404
+
+    current_user = getattr(request, "current_user", None) or {}
+<<<<<<< HEAD
+    role = current_user.get("role") or ""
+    user_id = current_user.get("id") or ""
+    reviewer_name = current_user.get("name") or quiz.created_by_name or "Reviewer"
+
+    if role not in ("teacher", "admin"):
+        return jsonify({"error": "Only instructors can review quizzes.", "code": "FORBIDDEN"}), 403
+    if role == "teacher":
+        if quiz.subject_id and quiz.subject_id != "personal":
+            subject = db.session.get(SubjectModel, quiz.subject_id)
+            if not subject or subject.teacher_id != user_id:
+                return jsonify({"error": "You can only review quizzes from a subject assigned to you.", "code": "FORBIDDEN"}), 403
+        elif quiz.teacher_id != user_id:
+            return jsonify({"error": "You can only review quizzes you created.", "code": "FORBIDDEN"}), 403
+
+    data = request.json or {}
+    decision = str(data.get("decision") or "").strip().lower()
+    if decision not in ("approve", "reject"):
+        return jsonify({"error": "decision must be 'approve' or 'reject'.", "code": "BAD_REQUEST"}), 400
+=======
+    forbidden = _quiz_download_forbidden(
+        quiz,
+        current_user.get("role") or "",
+        current_user.get("id") or "",
+    )
+    if forbidden:
+        return forbidden
+>>>>>>> deploy/aiken-only
+
+    try:
+        questions = json.loads(quiz.questions_json or "[]")
+    except Exception:
+        questions = []
+
+<<<<<<< HEAD
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+    notes = str(data.get("notes") or "").strip()
+
+    if decision == "approve":
+        report = evaluate_quiz_quality(questions)
+        if report["errors"]:
+            return jsonify({
+                "error": "This quiz has blocking quality issues. Fix them before approving.",
+                "code": "REVIEW_FAILED",
+                "errors": report["errors"],
+                "warnings": report["warnings"],
+            }), 422
+        if report["warnings"] and not bool(data.get("acknowledgeWarnings")):
+            return jsonify({
+                "error": "This quiz has quality warnings. Acknowledge them to approve.",
+                "code": "REVIEW_WARNINGS",
+                "errors": [],
+                "warnings": report["warnings"],
+            }), 409
+        quiz.review_status = "approved"
+        quiz.review_notes = notes
+        action = "QUIZ_APPROVE"
+    else:
+        quiz.review_status = "rejected"
+        quiz.review_notes = notes
+        if quiz.is_published:
+            quiz.is_published = False
+        action = "QUIZ_REJECT"
+
+    quiz.reviewed_by_id = user_id
+    quiz.reviewed_by_name = reviewer_name
+    quiz.reviewed_at = now
+    _commit_or_warn("quiz review")
+    log_action(
+        user_id or quiz.teacher_id,
+        reviewer_name,
+        quiz.quiz_type or "teacher",
+        action,
+        f"{'Approved' if decision == 'approve' else 'Rejected'} quiz '{quiz.title}'",
+    )
+    return jsonify(quiz.to_dict()), 200
+=======
+    gift_text, warnings = quiz_to_gift(questions)
+    if not gift_text.strip():
+        return jsonify({
+            "error": "No questions to export.",
+            "code": "NO_GIFT_QUESTIONS",
+            "warnings": warnings,
+        }), 400
+
+    response = send_file(
+        BytesIO(gift_text.encode("utf-8")),
+        mimetype="text/plain; charset=utf-8",
+        as_attachment=True,
+        download_name=f"{_quiz_slug(quiz.title)[:60]}-gift.txt",
+    )
+    response.headers["X-Gift-Items"] = str(gift_text.count("::"))
+    response.headers["X-Gift-Warnings"] = str(len(warnings))
+    return response
+
+
+def import_quiz_from_file():
+    """Import a quiz from an uploaded Aiken/GIFT/CSV file.
+
+    Expects multipart/form-data with:
+      - file: the quiz file (.txt, .gift, .csv)
+      - title: quiz title (required)
+      - subjectId: optional subject id
+      - subjectName: optional subject name
+      - materialId: optional source material id
+
+    Returns the created QuizModel dict (201) or an error (400/403/413).
+    """
+    current_user = getattr(request, "current_user", None) or {}
+    user_role = current_user.get("role") or ""
+    if user_role not in ("teacher", "admin"):
+        return jsonify({
+            "error": "Only instructors can import course quizzes.",
+            "code": "FORBIDDEN",
+        }), 403
+
+    if "file" not in request.files:
+        return jsonify({"error": "No file uploaded.", "code": "BAD_REQUEST"}), 400
+
+    uploaded = request.files["file"]
+    if not uploaded or not uploaded.filename:
+        return jsonify({"error": "No file selected.", "code": "BAD_REQUEST"}), 400
+
+    title = (request.form.get("title") or "").strip()
+    if not title:
+        return jsonify({"error": "Quiz title is required.", "code": "BAD_REQUEST"}), 400
+
+    subject_id = request.form.get("subjectId") or ""
+    subject_name = request.form.get("subjectName") or ""
+    material_id = request.form.get("materialId") or None
+
+    # Read file content.
+    try:
+        content = uploaded.read().decode("utf-8")
+    except UnicodeDecodeError:
+        return jsonify({
+            "error": "File is not valid UTF-8 text.",
+            "code": "BAD_REQUEST",
+        }), 400
+
+    questions, warnings, fmt = parse_quiz_file(uploaded.filename, content)
+    if not questions:
+        return jsonify({
+            "error": "No parseable questions found in file.",
+            "code": "NO_PARSEABLE_QUESTIONS",
+            "warnings": warnings,
+            "format": fmt,
+        }), 400
+
+    if len(questions) > MAX_AI_QUESTIONS:
+        questions = questions[:MAX_AI_QUESTIONS]
+        warnings.append(
+            f"Trimmed to {MAX_AI_QUESTIONS} questions (import cap)."
+        )
+
+    questions = normalize_quiz_questions(questions)
+
+    # Subject ownership check for teachers.
+    subject = None
+    if subject_id:
+        subject = db.session.get(SubjectModel, subject_id)
+        if user_role == "teacher" and subject_id not in ("", "personal"):
+            if not subject or subject.teacher_id != current_user.get("id"):
+                return jsonify({
+                    "error": "You can only import quizzes into a subject assigned to you.",
+                    "code": "FORBIDDEN",
+                }), 403
+        if not subject_name and subject:
+            subject_name = f"{subject.subject_code} - {subject.subject_name}"
+
+    created_by_id = current_user.get("id") or "usr-teacher-1"
+    created_by_name = current_user.get("name") or "Faculty Instructor"
+    quiz_type = "teacher" if user_role == "teacher" else "student"
+
+    new_quiz = QuizModel(
+        quiz_id=generate_id("quiz"),
+        teacher_id=created_by_id,
+        title=title,
+        description=f"Imported from {uploaded.filename} ({fmt} format)",
+        status="active",
+        subject_id=subject_id or "",
+        subject_name=subject_name or "",
+        material_id=material_id,
+        created_by_name=created_by_name,
+        quiz_type=quiz_type,
+        questions_json=json.dumps(questions),
+        is_published=True,
+        time_limit_minutes=15,
+        pass_percentage=70,
+        difficulty="medium",
+        attempts_allowed=0,
+        reveal_answers=True,
+        layout_mode="paged",
+        questions_per_page=3,
+        deadline=None,
+        created_at=datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+    )
+    db.session.add(new_quiz)
+    _replace_quiz_questions(new_quiz.quiz_id, questions)
+    _commit_or_warn("quiz import")
+    if new_quiz.is_published and quiz_type == "teacher" and subject_id not in ("", "personal"):
+        _fan_out_quiz_notification(new_quiz)
+        _commit_or_warn("quiz publish notifications")
+    log_action(created_by_id, created_by_name, quiz_type, "QUIZ_IMPORT",
+               f"Imported quiz '{title}' from {uploaded.filename}")
+    return jsonify({
+        **new_quiz.to_dict(),
+        "importWarnings": warnings,
+        "importFormat": fmt,
+    }), 201
+>>>>>>> deploy/aiken-only
 
 
 def create_quiz():

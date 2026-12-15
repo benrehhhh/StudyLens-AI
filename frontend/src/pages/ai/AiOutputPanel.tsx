@@ -1,4 +1,5 @@
-import { AlertCircle, AlertTriangle, Check, Download, Save, Sparkles, X } from "lucide-react";
+import { useState, useEffect } from "react";
+import { AlertCircle, AlertTriangle, Check, Download, FileText, Save, Sparkles, X } from "lucide-react";
 import { AiResultView } from "./AiResultView";
 import type { AIStudyAssistantController } from "./useAIStudyAssistant";
 
@@ -15,13 +16,25 @@ export function AiOutputPanel({ assistant }: { assistant: AIStudyAssistantContro
     titleExists,
     editTitle,
     setEditTitle,
-    handleDownloadResource,
+    handleDownloadQuizFormat,
     saveDestinationLabel,
     handleSaveResource,
     handleDiscardResource,
   } = assistant;
 
   const isSaved = savedSuccess || savedDrafts[mode];
+  const [downloadQuizOpen, setDownloadQuizOpen] = useState(false);
+
+  // Close download dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (downloadQuizOpen && !e.target.closest(".relative.inline-block")) {
+        setDownloadQuizOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [downloadQuizOpen]);
 
   return (
     <div className="lg:col-span-2 bg-card rounded-2xl border border-border shadow-xs flex flex-col overflow-hidden">
@@ -33,14 +46,56 @@ export function AiOutputPanel({ assistant }: { assistant: AIStudyAssistantContro
           {generatedOutput && (
             <div className="flex flex-wrap items-center justify-end gap-2">
               {(mode === "reviewer" || mode === "summary" || mode === "quiz") && (
-                <button
-                  onClick={() => handleDownloadResource()}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-cta-gradient hover:brightness-110 text-white transition-all flex items-center space-x-1.5 shadow-xs cursor-pointer"
-                  title={`Download ${mode === "reviewer" ? "Reviewer" : mode === "quiz" ? "Quiz" : "Summary"} as a PDF document`}
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Download {mode === "reviewer" ? "Reviewer" : mode === "quiz" ? "Quiz" : "Summary"} (PDF)</span>
-                </button>
+                <div className="relative inline-block">
+                  <button
+                    onClick={() => setDownloadQuizOpen(!downloadQuizOpen)}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-cta-gradient hover:brightness-110 text-white transition-all flex items-center space-x-1.5 shadow-xs cursor-pointer"
+                    title={`Download ${mode === "reviewer" ? "Reviewer" : mode === "quiz" ? "Quiz" : "Summary"}`}
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Download {mode === "reviewer" ? "Reviewer" : mode === "quiz" ? "Quiz" : "Summary"}</span>
+                  </button>
+                  {downloadQuizOpen && mode === "quiz" && generatedOutput && (
+                    <div className="absolute right-0 mt-2 w-48 bg-card border border-border rounded-xl shadow-lg py-2 z-50">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDownloadQuizOpen(false);
+                          void handleDownloadQuizFormat(generatedOutput.id!, editTitle, "pdf");
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs text-primary hover:bg-structure-strong transition-colors"
+                        title="Download Quiz PDF"
+                      >
+                        <Download className="w-3 h-3 inline mr-1" />
+                        PDF (.pdf)
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDownloadQuizOpen(false);
+                          void handleDownloadQuizFormat(generatedOutput.id!, editTitle, "aiken");
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs text-primary hover:bg-structure-strong transition-colors"
+                        title="Export to Aiken format (Moodle/Canvas import)"
+                      >
+                        <FileText className="w-3 h-3 inline mr-1" />
+                        Aiken (.txt)
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDownloadQuizOpen(false);
+                          void handleDownloadQuizFormat(generatedOutput.id!, editTitle, "gift");
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs text-primary hover:bg-structure-strong transition-colors"
+                        title="Export to GIFT format (Moodle import)"
+                      >
+                        <FileText className="w-3 h-3 inline mr-1" />
+                        GIFT (.txt)
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
 
               <button

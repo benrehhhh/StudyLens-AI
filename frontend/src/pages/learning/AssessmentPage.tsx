@@ -81,7 +81,6 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
     isReviewing,
     openReviewQuiz,
     handleReviewQuiz,
-    handleDownloadAiken,
     editQuestions,
     setEditQuestions,
     editQuestionListRef,
@@ -125,6 +124,7 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
     openAssignQuizSubject,
     handleAssignQuizSubject,
     handleConfirmDeleteQuiz,
+    handleDownloadQuiz,
     handleQuizCreated,
     visibleQuizzes,
   } = assessment;
@@ -255,8 +255,8 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
           onOpenEdit={handleOpenEditModal}
           onRequestDelete={setQuizToDelete}
           onDownloadQuizPdf={handleDownloadQuizPdf}
-          onDownloadAiken={handleDownloadAiken}
           onOpenReview={openReviewQuiz}
+          onDownloadQuiz={handleDownloadQuiz}
         />
       )}
 

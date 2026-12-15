@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
 import { authFetch } from "../../utils/authFetch";
 import { uploadSizeError } from "../../utils/materialFile";
 import type { LearningMaterial } from "../../types";
@@ -68,6 +69,7 @@ export function useAIStudyAssistant({
 
   const [isGenerating, setIsGenerating] = useState<boolean>(Boolean(currentUser?.id && isJobRunning(currentUser.id)) || initialWs.pending === true);
   const [isSavingResource, setIsSavingResource] = useState(false);
+  const { showToast } = useToast();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [generatedOutput, setGeneratedOutput] = useState<AIGeneratedResult | null>(initialWs.generatedOutput || null);
   const [drafts, setDrafts] = useState<Partial<Record<AIMode, AIGeneratedResult | null>>>(initialWs.drafts || {});
@@ -341,11 +343,31 @@ export function useAIStudyAssistant({
     generateAbortRef.current = controller;
     registerJob(uid, genMode, controller);
 
+    // Route quiz generation to the dedicated quiz endpoint so the saved quiz
+    // gets a real QuizModel ID that the download endpoints (Aiken/GIFT/PDF) can
+    // resolve. Other modes keep using the general AI resource endpoint.
+    const isQuizMode = genMode === "quiz";
+    const apiUrl = isQuizMode ? "/api/quizzes/generate" : "/api/ai/generate";
+
     try {
-      const res = await authFetch("/api/ai/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      let body: Record<string, unknown>;
+      if (isQuizMode) {
+        body = {
+          textContent: content,
+          numQuestions: quizTotal,
+          difficulty: "medium",
+          quizType: currentUser?.role === "teacher" ? "teacher" : "student",
+          subjectId: selectedMaterialId && selectedMaterialId !== "custom" ? selectedMaterialId : "",
+          subjectName: "",
+          materialId: undefined,
+          createdById: currentUser?.id || "usr-1",
+          createdByName: currentUser?.name || "User",
+          attemptsAllowed: 0,
+          revealAnswers: quizRevealAnswers,
+          quizCounts: Object.keys(explicitQuizCounts).length > 0 ? explicitQuizCounts : undefined,
+        };
+      } else {
+        body = {
           mode: genMode,
           text: content,
           instructions: prompt.trim(),
@@ -359,7 +381,13 @@ export function useAIStudyAssistant({
           quizType: currentUser?.role === "teacher" ? "teacher" : "student",
           revealAnswers: genMode === "quiz" ? quizRevealAnswers : undefined,
           difficulty: "medium",
-        }),
+        };
+      }
+
+      const res = await authFetch(apiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
         signal: controller.signal,
       });
 
@@ -370,7 +398,27 @@ export function useAIStudyAssistant({
       }
 
       if (res.ok && data) {
-        const result = data as AIGeneratedResult;
+        let result: AIGeneratedResult;
+        if (isQuizMode) {
+          const qd = data as Record<string, unknown>;
+          result = {
+            id: qd.id as string,
+            title: qd.title as string,
+            subjectId: qd.subjectId as string | undefined,
+            subjectName: qd.subjectName as string | undefined,
+            materialId: (qd.materialId as string | null | undefined) ?? null,
+            createdById: qd.createdById as string | undefined,
+            createdByName: qd.createdByName as string | undefined,
+            quizType: qd.quizType as string | undefined,
+            isPublished: qd.isPublished as boolean | undefined,
+            difficulty: qd.difficulty as string | undefined,
+            questions: (qd.questions as unknown[]) as AIGeneratedResult["questions"],
+            createdAt: qd.createdAt as string | undefined,
+            titleExists: false,
+          };
+        } else {
+          result = data as AIGeneratedResult;
+        }
         const computedTitle = result.title || "AI Quiz";
 
         const existing = getWorkspace(uid) ?? emptyWorkspace();
@@ -424,6 +472,7 @@ export function useAIStudyAssistant({
   };
 
   const handleDownloadResource = async (downloadTarget?: { title: string; type: string; itemData: Record<string, unknown> }) => {
+    setErrorMsg(null);
     let targetMode: AIMode | "flashcard" = mode;
     let targetData: AIGeneratedResult | Record<string, unknown> | null = generatedOutput;
     let docTitle = editTitle || (mode === "reviewer" ? "AI Study Reviewer" : mode === "quiz" ? "AI Quiz" : "AI Lecture Summary");
@@ -452,6 +501,67 @@ export function useAIStudyAssistant({
       triggerPdfDownload(blob, sanitizeFileName(docTitle));
     } catch (err) {
       setErrorMsg((err as Error).message || "Could not export the PDF.");
+    }
+  };
+
+  const handleDownloadQuizFormat = async (quizId: string, quizTitle: string, format: "aiken" | "gift" | "pdf") => {
+    setErrorMsg(null);
+
+    if (!quizId) {
+      setErrorMsg("Quiz has not been saved yet. Please save it before exporting.");
+      return;
+    }
+
+    let downloaded = false;
+    try {
+      const endpoint = format === "pdf" ? "download-pdf" : format === "gift" ? "export-gift" : "export-aiken";
+      const res = await authFetch(`/api/quizzes/${encodeURIComponent(quizId)}/${endpoint}`);
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setErrorMsg(
+          typeof body?.error === "string"
+            ? body.error
+            : `Could not export this quiz to ${format}.`
+        );
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const slug = (quizTitle || "quiz").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "quiz";
+      link.href = url;
+      link.download = `${slug}-${format}.${format === "pdf" ? "pdf" : "txt"}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      downloaded = true;
+      setErrorMsg(null);
+
+      const skipped = Number(res.headers.get(format === "pdf" ? "X-Pdf-Warnings" : format === "gift" ? "X-Gift-Warnings" : "X-Aiken-Warnings") || 0);
+      if (format === "aiken") {
+        if (skipped > 0) {
+          showToast(
+            `Aiken file downloaded. ${skipped} item(s) were skipped (identification or multiple-answer questions cannot be represented in Aiken).`,
+            "info"
+          );
+        } else {
+          showToast("Aiken file downloaded. It can be imported into Moodle or Canvas.");
+        }
+      } else if (format === "gift") {
+        if (skipped > 0) {
+          showToast(`GIFT file downloaded. ${skipped} item(s) could not be exported.`, "info");
+        } else {
+          showToast("GIFT file downloaded. It includes all question types and can be imported into Moodle.");
+        }
+      } else {
+        showToast("Quiz PDF downloaded.");
+      }
+    } catch (err) {
+      if (!downloaded) {
+        console.error(`${format} export error:`, err);
+        setErrorMsg(`Could not export this quiz to ${format}.`);
+      }
     }
   };
 
@@ -592,6 +702,7 @@ export function useAIStudyAssistant({
     handleDirectFileUpload,
     handleGenerate,
     handleDownloadResource,
+    handleDownloadQuizFormat,
     saveDestinationLabel,
     handleSaveResource,
     handleDiscardResource,
