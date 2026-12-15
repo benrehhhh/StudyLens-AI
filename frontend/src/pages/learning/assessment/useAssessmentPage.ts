@@ -183,7 +183,7 @@ export function useAssessmentPage() {
       setCurrentQIndex(saved.currentQIndex || 0);
       setUserAnswers(saved.userAnswers || {});
       // Authored quiz settings are authoritative; saved progress must not override them.
-      setQuizLayout((quiz.layoutMode === "one" || quiz.layoutMode === "scroll" || quiz.layoutMode === "paged") ? quiz.layoutMode : "paged");
+      setQuizLayout(quiz.layoutMode === "scroll" ? "scroll" : quiz.layoutMode === "paged" ? "paged" : "single");
       setQuestionsPerPage(quiz.questionsPerPage || DEFAULT_QUESTIONS_PER_PAGE);
 
       let endTime = saved.targetEndTime;
@@ -219,7 +219,7 @@ export function useAssessmentPage() {
       setActiveQuiz({ ...quiz, questions: shuffleQuestions(quiz.questions) });
       setCurrentQIndex(0);
       setUserAnswers({});
-      setQuizLayout((quiz.layoutMode === "one" || quiz.layoutMode === "scroll" || quiz.layoutMode === "paged") ? quiz.layoutMode : "paged");
+      setQuizLayout(quiz.layoutMode === "scroll" ? "scroll" : quiz.layoutMode === "paged" ? "paged" : "single");
       setQuestionsPerPage(quiz.questionsPerPage || DEFAULT_QUESTIONS_PER_PAGE);
       setTargetEndTime(endTime);
       setTimeLeft(durationSeconds);
@@ -244,7 +244,7 @@ export function useAssessmentPage() {
         if (qRes.ok && isSubscribed) {
           const qData = await qRes.json();
           // Newest quizzes first (latest created or edited at the top).
-          qData.sort((a, b) => {
+          qData.sort((a: Quiz, b: Quiz) => {
             const aTime = new Date(a.createdAt || 0).getTime();
             const bTime = new Date(b.createdAt || 0).getTime();
             return bTime - aTime;
@@ -1025,6 +1025,8 @@ export function useAssessmentPage() {
     setEditGroupTag,
     reviewQuiz,
     reviewNotice,
+    setReviewQuiz,
+    setReviewNotice,
     isReviewing,
     openReviewQuiz,
     handleReviewQuiz,

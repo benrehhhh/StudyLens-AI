@@ -17,11 +17,13 @@ def _reset_rate_limits():
 @pytest.fixture
 def reveal_disabled(monkeypatch):
     monkeypatch.setattr("controllers.auth_controller.otp_reveal_enabled", lambda: False)
+    monkeypatch.setattr("services.auth_service.otp_reveal_enabled", lambda: False)
 
 
 @pytest.fixture
 def reveal_enabled(monkeypatch):
     monkeypatch.setattr("controllers.auth_controller.otp_reveal_enabled", lambda: True)
+    monkeypatch.setattr("services.auth_service.otp_reveal_enabled", lambda: True)
 
 
 def _delivery_fails(monkeypatch):

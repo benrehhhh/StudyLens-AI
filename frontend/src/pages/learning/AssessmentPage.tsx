@@ -78,6 +78,8 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
     setEditGroupTag,
     reviewQuiz,
     reviewNotice,
+    setReviewQuiz,
+    setReviewNotice,
     isReviewing,
     openReviewQuiz,
     handleReviewQuiz,

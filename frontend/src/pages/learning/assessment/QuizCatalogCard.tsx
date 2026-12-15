@@ -15,7 +15,7 @@ interface QuizCatalogCardProps {
   onRequestDelete: (quiz: Quiz) => void;
   onDownloadQuizPdf: (quizId: string, quizTitle: string) => void;
   onOpenReview: (quiz: Quiz, notice?: string | null) => void;
-  onDownloadQuiz: (quiz: Quiz, format: "aiken" | "moodle_xml" | "pdf") => void;
+  onDownloadQuiz: (quiz: Quiz, format: "aiken" | "gift" | "pdf") => void;
 }
 
 export function QuizCatalogCard({

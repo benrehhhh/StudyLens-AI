@@ -75,7 +75,7 @@ export function AssessmentCatalog({
               </p>
               <p className={`text-xs text-muted-foreground ${remaining != null && remaining <= 60 ? "text-rose-600 font-bold" : ""}`}>
                 Stopped at Question {activeSaved.currentQIndex + 1} of {activeSaved.totalQuestions} ({Object.keys(activeSaved.userAnswers || {}).length} answered)·{" "}
-                {formatTime(remaining)} left
+                {formatTime(remaining ?? 0)} left
               </p>
             </div>
           </div>

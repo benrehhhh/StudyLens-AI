@@ -37,7 +37,7 @@ function renderCard(overrides: Partial<Parameters<typeof QuizCatalogCard>[0]> = 
     onOpenEdit: vi.fn(),
     onRequestDelete: vi.fn(),
     onDownloadQuizPdf: vi.fn(),
-    onDownloadAiken: vi.fn(),
+    onDownloadQuiz: vi.fn(),
     onOpenReview: vi.fn(),
     ...overrides,
   };
@@ -60,7 +60,8 @@ describe("QuizCatalogCard review and export actions", () => {
 describe("QuizCatalogCard Aiken export", () => {
   it("triggers the Aiken export action", () => {
     const props = renderCard();
+    fireEvent.click(screen.getByTitle("Download quiz"));
     fireEvent.click(screen.getByTitle("Export to Aiken format (Moodle import)"));
-    expect(props.onDownloadAiken).toHaveBeenCalledWith(quiz);
+    expect(props.onDownloadQuiz).toHaveBeenCalledWith(quiz, "aiken");
   });
 });
