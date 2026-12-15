@@ -1,4 +1,5 @@
-import { ArrowRight, BookOpen, Clock, Download, FileText, Pencil, Play, RotateCw, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, BookOpen, Clock, Download, Pencil, Play, RotateCw, Trash2 } from "lucide-react";
 import type { Quiz, User } from "../../../types";
 import { cleanQuizDescription, isQuizOverdue, formatQuizScore, type SavedQuizProgress } from "./assessmentUtils";
 
@@ -13,7 +14,7 @@ interface QuizCatalogCardProps {
   onOpenEdit: (quiz: Quiz) => void;
   onRequestDelete: (quiz: Quiz) => void;
   onDownloadQuizPdf: (quizId: string, quizTitle: string) => void;
-  onDownloadAiken: (quiz: Quiz) => void;
+  onDownloadQuiz: (quiz: Quiz, format: "aiken" | "moodle_xml" | "pdf") => void;
 }
 
 export function QuizCatalogCard({
@@ -27,7 +28,7 @@ export function QuizCatalogCard({
   onOpenEdit,
   onRequestDelete,
   onDownloadQuizPdf,
-  onDownloadAiken,
+  onDownloadQuiz,
 }: QuizCatalogCardProps) {
   const canManage = currentUser?.role === "teacher" || (quiz.createdById === currentUser?.id && currentUser?.role !== "admin");
   const canPublish = currentUser?.role === "teacher";
@@ -36,6 +37,7 @@ export function QuizCatalogCard({
   const hideRestart = currentUser?.role === "student" && isTeacherQuiz;
   const quizAttemptsAllowed = quiz.attemptsAllowed || 0;
   const cleanDesc = cleanQuizDescription(quiz.description || "");
+  const [downloadDropdownOpen, setDownloadDropdownOpen] = useState(false);
 
   return (
     <div
@@ -141,26 +143,55 @@ export function QuizCatalogCard({
 
           {canManage && (
             <div className="flex items-center space-x-1">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDownloadQuizPdf(quiz.id, quiz.title);
-                }}
-                className="p-1.5 text-primary hover:bg-structure-strong rounded-lg cursor-pointer"
-                title="Download Quiz PDF"
-              >
-                <Download className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDownloadAiken(quiz);
-                }}
-                className="p-1.5 text-primary hover:bg-structure-strong rounded-lg cursor-pointer"
-                title="Export to Aiken format (Moodle import)"
-              >
-                <FileText className="w-3.5 h-3.5" />
-              </button>
+              <div className="relative inline-block">
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDownloadDropdownOpen(!downloadDropdownOpen);
+                  }}
+                  className="p-1.5 text-primary hover:bg-structure-strong rounded-lg cursor-pointer flex items-center"
+                  title="Download quiz"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </button>
+                {downloadDropdownOpen && (
+                  <div className="absolute right-0 mt-2 w-48 bg-card border border-border rounded-xl shadow-lg py-2 z-50">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDownloadQuizPdf(quiz.id, quiz.title);
+                        setDownloadDropdownOpen(false);
+                      }}
+                      className="w-full text-left px-3 py-2 text-xs text-primary hover:bg-structure-strong transition-colors"
+                      title="Download Quiz PDF"
+                    >
+                      PDF (.pdf)
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDownloadQuiz(quiz, "aiken");
+                        setDownloadDropdownOpen(false);
+                      }}
+                      className="w-full text-left px-3 py-2 text-xs text-primary hover:bg-structure-strong transition-colors"
+                      title="Export to Aiken format (Moodle import)"
+                    >
+                      Aiken (.txt)
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDownloadQuiz(quiz, "gift");
+                        setDownloadDropdownOpen(false);
+                      }}
+                      className="w-full text-left px-3 py-2 text-xs text-primary hover:bg-structure-strong transition-colors"
+                      title="Export to GIFT format (Moodle import)"
+                    >
+                      GIFT (.txt)
+                    </button>
+                  </div>
+                )}
+              </div>
               <button
                 onClick={(e) => {
                   e.stopPropagation();

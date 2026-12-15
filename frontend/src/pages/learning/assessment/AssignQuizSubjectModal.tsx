@@ -38,8 +38,14 @@ export function AssignQuizSubjectModal({
               <BookOpen className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-foreground">Assign Subject</h3>
-              <p className="text-[11px] text-muted-foreground">Publish this quiz to students of the selected subject.</p>
+              <h3 className="text-sm font-bold text-foreground">
+                {assignQuiz.subjectId ? "Change Subject" : "Assign Subject"}
+              </h3>
+              <p className="text-[11px] text-muted-foreground">
+                {assignQuiz.subjectId
+                  ? "Change the course subject this quiz is assigned to."
+                  : "Assign this quiz to a subject so students can take it."}
+              </p>
             </div>
           </div>
           <button
@@ -68,7 +74,11 @@ export function AssignQuizSubjectModal({
             onChange={(e) => onSubjectChange(e.target.value)}
             className="w-full px-3 py-2 border border-border bg-muted/40 rounded-xl text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           >
-            <option value="">— Select a subject —</option>
+            {assignQuiz.subjectId ? (
+              <option value="">— Subjectless (no assigned subject) —</option>
+            ) : (
+              <option value="">— Select a subject —</option>
+            )}
             {subjects
               .filter((sub) => currentUser?.role !== "teacher" || sub.teacherId === currentUser.id)
               .map((sub) => (

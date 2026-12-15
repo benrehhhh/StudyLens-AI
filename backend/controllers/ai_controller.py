@@ -76,7 +76,13 @@ def generate_quiz_ai():
     num_questions = _clamp_count(data.get("numQuestions", 5), fallback=5, maximum=MAX_AI_QUESTIONS)
     difficulty = data.get("difficulty", "medium")
 
-    questions = generate_quiz_with_groq(text_content, num_questions=num_questions, difficulty=difficulty)
+    quiz_counts = data.get("quizCounts")
+    if isinstance(quiz_counts, dict):
+        quiz_counts = {k: int(v) for k, v in quiz_counts.items() if isinstance(v, (int, float, str)) and str(v).isdigit()}
+    else:
+        quiz_counts = None
+
+    questions = generate_quiz_with_groq(text_content, num_questions=num_questions, difficulty=difficulty, quiz_counts=quiz_counts)
 
     new_quiz = QuizModel(
         quiz_id=generate_id("quiz"),

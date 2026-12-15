@@ -1,4 +1,4 @@
-import { Plus, X, Sparkles, CheckCircle2, User, GraduationCap, Pencil } from "lucide-react";
+import { Plus, X, Sparkles, CheckCircle2, User, GraduationCap, Pencil, Upload, AlertTriangle, Info, Loader2 } from "lucide-react";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { authFetch } from "../utils/authFetch";
 import { useToast } from "../context/ToastContext";
@@ -8,6 +8,7 @@ import { DEFAULT_QUESTIONS_PER_PAGE, resolveOptionIndex, resolveTrueFalseIndex }
 
 const FIXED_PASS_PERCENTAGE = 75;
 const FIXED_DIFFICULTY: DifficultyLevel = "medium";
+const MAX_IMPORT_QUESTIONS = 50;
 
 const CORRECT_ANSWER_CARD_CLASS =
   "bg-green-500/10 border-green-500 text-green-700 dark:text-green-400 shadow-xs ring-1 ring-green-500";
@@ -157,6 +158,16 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
   const [draftError, setDraftError] = useState<string | null>(null);
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Import tab state
+  const [importActive, setImportActive] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importParsing, setImportParsing] = useState(false);
+  const [importPreview, setImportPreview] = useState<CreateDraft[] | null>(null);
+  const [importWarnings, setImportWarnings] = useState<string[]>([]);
+  const [importFormat, setImportFormat] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
 
   const selectedSubject = subjects.find((s) => s.id === subjectId);
   const subjectLabel = selectedSubject
@@ -401,6 +412,128 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
     }
   };
 
+  // ------------------------------------------------------------------
+  // Quiz Import handlers
+  // ------------------------------------------------------------------
+
+  const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null;
+    if (!file) return;
+    const ext = file.name.split(".").pop()?.toLowerCase() || "";
+    if (!["txt", "gift", "csv"].includes(ext)) {
+      setImportError("Unsupported file type. Use .txt (Aiken/GIFT), .gift, or .csv.");
+      setImportFile(null);
+      return;
+    }
+    setImportFile(file);
+    setImportError(null);
+    setImportPreview(null);
+    setImportWarnings([]);
+    setImportFormat(null);
+    // Auto-parse immediately after file selection
+    void handleImportUpload();
+  };
+
+  const handleImportUpload = async () => {
+    if (!importFile) return;
+    setImportParsing(true);
+    setImportError(null);
+    setImportPreview(null);
+    setImportWarnings([]);
+    setImportFormat(null);
+
+    const formData = new FormData();
+    formData.append("file", importFile);
+    formData.append("title", title.trim() || `Imported Quiz (${importFile.name})`);
+    if (!isPractice && subjectId) {
+      formData.append("subjectId", subjectId);
+      formData.append("subjectName", subjectLabel);
+    }
+
+    try {
+      const res = await authFetch("/api/quizzes/import", {
+        method: "POST",
+        body: formData,
+        // Don't set Content-Type; browser sets it with boundary for FormData
+      } as RequestInit);
+
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setImportError(
+          typeof body?.error === "string"
+            ? body.error
+            : `Import failed (${res.status}).`
+        );
+        return;
+      }
+
+      const saved = (await res.json()) as Quiz & {
+        importWarnings?: string[];
+        importFormat?: string;
+      };
+
+      // Convert backend questions into CreateDraft format for live preview.
+      const drafts: CreateDraft[] = (saved.questions || []).map((q: QuizQuestion, idx: number) => {
+        let correctAnswer = "";
+        if (q.type === "true_false") {
+          correctAnswer = typeof q.correctAnswer === "number" ? (q.correctAnswer === 0 ? "True" : "False") : String(q.correctAnswer);
+        } else if (q.type === "multiple_choice") {
+          const options = q.options || [];
+          const idxNum = Array.isArray(q.correctAnswer) ? q.correctAnswer[0] : q.correctAnswer;
+          correctAnswer = typeof idxNum === "number" && options[idxNum] !== undefined ? options[idxNum] : String(q.correctAnswer ?? "");
+        } else {
+          correctAnswer = String(q.correctAnswer ?? "");
+        }
+        return {
+          localId: `import-${idx}`,
+          question: q.question,
+          type: q.type,
+          options: q.type === "multiple_choice" ? [...(q.options || [])] : [],
+          correctAnswer,
+          explanation: q.explanation || "",
+          bloomsLevel: q.bloomsLevel || "Understanding",
+          difficulty: q.difficulty || "medium",
+          topicTag: q.topicTag || "Core Concepts",
+        };
+      });
+
+      setImportPreview(drafts);
+      setImportWarnings(saved.importWarnings || []);
+      setImportFormat(saved.importFormat || "");
+      showToast(
+        `Imported ${drafts.length} question(s) from ${importFile.name} (${saved.importFormat}). Review below, then add to quiz.`,
+        "info"
+      );
+    } catch (err) {
+      console.error("Import error:", err);
+      setImportError("Import failed. Please try again.");
+    } finally {
+      setImportParsing(false);
+    }
+  };
+
+  const handleImportAddQuestions = () => {
+    if (!importPreview) return;
+    setDraftQuestions((prev) => [...prev, ...importPreview]);
+    markDirty();
+    setImportActive(false);
+    setImportFile(null);
+    setImportPreview(null);
+    setImportWarnings([]);
+    setImportFormat(null);
+    setImportError(null);
+    showToast(`${importPreview.length} question(s) added to quiz.`);
+  };
+
+  const handleImportCancel = () => {
+    setImportActive(false);
+    setImportFile(null);
+    setImportPreview(null);
+    setImportWarnings([]);
+    setImportFormat(null);
+    setImportError(null);
+  };
+
   if (!open) return null;
 
   return (
@@ -456,6 +589,39 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
             <span>Generate with AI (opens AI Study Assistant)</span>
           </button>
         )}
+
+        {/* Question Source Tabs */}
+        <div className="flex gap-1">
+          <button
+            type="button"
+            onClick={() => setImportActive(false)}
+            className={`px-3 py-2 text-xs font-bold rounded-lg transition-all ${
+              importActive
+                ? "bg-muted text-muted-foreground"
+                : "bg-structure text-structure-foreground"
+            }`}
+          >
+            Manual Entry
+          </button>
+          {canManageCourseQuizzes && (
+            <button
+              type="button"
+              onClick={() => {
+                setImportActive(true);
+                setImportError(null);
+                setImportPreview(null);
+              }}
+              className={`px-3 py-2 text-xs font-bold rounded-lg transition-all ${
+                importActive
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground"
+              }`}
+            >
+              <Upload className="w-3 h-3 inline mr-1" />
+              Import Quiz File
+            </button>
+          )}
+        </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           {/* Settings card */}
@@ -676,6 +842,8 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
             )}
           </div>
 
+          {!importActive && (
+          <>
           {/* Manual Question Builder */}
           <div className="space-y-4 lg:bg-muted/20 lg:border lg:border-border lg:rounded-2xl lg:p-4">
             <div className="flex items-center justify-between pb-2 border-b border-border">
@@ -891,6 +1059,148 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
               </div>
             )}
           </div>
+          </>
+          )}
+
+          {importActive && (
+          <div className="space-y-4 lg:bg-muted/20 lg:border lg:border-border lg:rounded-2xl lg:p-4">
+            <div className="flex items-center justify-between pb-2 border-b border-border">
+              <div>
+                <h4 className="font-bold text-foreground text-xs">Import Quiz File</h4>
+                <p className="text-[11px] text-muted-foreground">
+                  Supported: .txt (Aiken/GIFT), .gift, .csv — up to {MAX_IMPORT_QUESTIONS} questions
+                </p>
+              </div>
+              {importParsing && (
+                <div className="flex items-center gap-2">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <span className="text-xs text-muted-foreground">Parsing…</span>
+                </div>
+              )}
+              {!importParsing && importError && (
+                <button
+                  type="button"
+                  onClick={handleImportCancel}
+                  className="text-rose-600 hover:text-rose-700 p-1 rounded hover:bg-rose-500/10 cursor-pointer"
+                  title="Dismiss error"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {importError && (
+              <div className="p-3 bg-rose-50/20 border border-rose-200 rounded-xl text-xs">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <p className="font-bold text-rose-800">{importError}</p>
+                </div>
+              </div>
+            )}
+            {importWarnings.length > 0 && (
+              <div className="p-3 bg-amber-50/20 border border-amber-200 rounded-xl text-xs mb-3">
+                <div className="flex items-start gap-2">
+                  <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold text-amber-800 mb-1">Import notes:</p>
+                    <ul className="list-disc list-inside text-amber-700 text-[10px]">
+                      {importWarnings.map((w, i) => (
+                        <li key={i}>{w}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {!importPreview && (
+              <div
+                className="border-2 border-dashed border-border rounded-xl p-6 text-center hover:border-primary/50 transition-colors cursor-pointer"
+                onClick={() => {
+                  fileInputRef.current?.click();
+                }}
+              >
+                <div className="flex flex-col items-center gap-3">
+                  <Upload className="w-8 h-8 text-primary" />
+                  <p className="font-medium text-foreground text-xs">Upload quiz file</p>
+                  <p className="text-[10px] text-muted-foreground">
+                    .txt (Aiken or GIFT), .gift, or .csv
+                  </p>
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".txt,.gift,.csv"
+                  onChange={handleImportFileChange}
+                  className="hidden"
+                />
+                {importFile && (
+                  <p className="text-[10px] text-muted-foreground mt-2">
+                    {importFile.name} ({(importFile.size / 1024).toFixed(1)} KB)
+                  </p>
+                )}
+                {importParsing && (
+                  <p className="text-[10px] text-primary mt-2">
+                    <Loader2 className="w-3 h-3 animate-spin inline" />
+                    <span className="align-middle">Parsing…</span>
+                  </p>
+                )}
+              </div>
+            )}
+
+            {importPreview && importPreview.length > 0 && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="font-bold text-foreground text-xs">
+                    {importPreview.length} question(s) parsed ({importFormat})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleImportCancel}
+                    className="text-rose-600 hover:text-rose-700 text-xs"
+                  >
+                    Re-upload
+                  </button>
+                </div>
+                <div className="space-y-1 overflow-y-auto max-h-48 pr-1 border border-border rounded-lg bg-card/50 p-2">
+                  {importPreview.map((q, i) => (
+                    <div key={q.localId} className="flex items-center justify-between p-2 bg-muted/30 rounded text-xs">
+                      <div className="flex items-center space-x-2 truncate pr-2">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 uppercase">
+                          {q.type.replace("_", " ").toUpperCase()}
+                        </span>
+                        <span className="truncate font-medium">{i + 1}. {q.question}</span>
+                      </div>
+                      {q.type === "multiple_choice" && (
+                        <span className="text-[10px] text-muted-foreground">
+                          {q.options.map((o, j) => String.fromCharCode(65 + j) + ") " + o).join("  •  ")}
+                        </span>
+                      )}
+                      {q.type === "identification" && (
+                        <span className="text-[10px] text-muted-foreground">
+                          Answer: {q.correctAnswer}
+                        </span>
+                      )}
+                      {q.type === "true_false" && (
+                        <span className="text-[10px] text-muted-foreground">
+                          Answer: {q.correctAnswer === 0 ? "True" : "False"}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleImportAddQuestions}
+                  disabled={!importPreview || importPreview.length === 0}
+                  className="w-full px-4 py-2 bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground font-bold rounded-xl text-xs shadow-md cursor-pointer"
+                >
+                  Add Questions to Quiz
+                </button>
+              </div>
+            )}
+          </div>
+          )}
 
           <div className="flex items-center justify-end space-x-2 pt-2 pb-8 border-t border-border">
             <button
