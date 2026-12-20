@@ -328,60 +328,59 @@ setExportingPDF(false);
         </button>
       </div>
 
-      {/* Subject scope selector */}
-      {progress && (
-        <div className="bg-card p-3 sm:p-4 rounded-2xl border border-border shadow-xs space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Viewing scope</p>
-          </div>
-          <div className="overflow-x-auto pb-1">
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => handleSelectScope(null)}
-                aria-pressed={scopeIsAll}
-                disabled={scopeLoading}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors shrink-0 ${
-                  scopeIsAll
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "border-border bg-card text-muted-foreground hover:border-primary/50"
-                } ${scopeLoading ? "opacity-60 cursor-not-allowed" : ""}`}
-              >
-                All subjects
-              </button>
-              {availableSubjects.map((subject) => {
-                const isSelected =
-                  selectedScope.scopeId === subject.scopeId &&
-                  selectedScope.scopeType === subject.scopeType;
-                return (
-                  <button
-                    key={subject.scopeId}
-                    type="button"
-                    onClick={() => handleSelectScope(subject)}
-                    aria-pressed={isSelected}
-                    disabled={scopeLoading}
-                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors shrink-0 ${
-                      isSelected
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "border-border bg-card text-muted-foreground hover:border-primary/50"
-                    } ${scopeLoading ? "opacity-60 cursor-not-allowed" : ""}`}
-                  >
-                    {subject.subjectName}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <p className="text-[11px] text-muted-foreground">
-            {scopeIsAll
-              ? "Levels are calculated per subject below; there is no blended account-wide level."
-              : `Level and difficulty use the latest result of each quiz in ${scopeLabel}.`}
-          </p>
-        </div>
-      )}
-
       {/* Adaptive level explainer */}
       <div className="bg-card p-5 sm:p-6 rounded-2xl border border-border shadow-xs space-y-5">
+        {progress && (
+          <div className="pb-3 border-b border-border mb-3">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Viewing scope</p>
+            </div>
+            <div className="overflow-x-auto pb-1">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleSelectScope(null)}
+                  aria-pressed={scopeIsAll}
+                  disabled={scopeLoading}
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors shrink-0 ${
+                    scopeIsAll
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-card text-muted-foreground hover:border-primary/50"
+                  } ${scopeLoading ? "opacity-60 cursor-not-allowed" : ""}`}
+                >
+                  All subjects
+                </button>
+                {availableSubjects.map((subject) => {
+                  const isSelected =
+                    selectedScope.scopeId === subject.scopeId &&
+                    selectedScope.scopeType === subject.scopeType;
+                  return (
+                    <button
+                      key={subject.scopeId}
+                      type="button"
+                      onClick={() => handleSelectScope(subject)}
+                      aria-pressed={isSelected}
+                      disabled={scopeLoading}
+                      className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors shrink-0 ${
+                        isSelected
+                          ? "border-primary bg-primary/10 text-primary"
+                          : "border-border bg-card text-muted-foreground hover:border-primary/50"
+                      } ${scopeLoading ? "opacity-60 cursor-not-allowed" : ""}`}
+                    >
+                      {subject.subjectName}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-1">
+              {scopeIsAll
+                ? "Levels are calculated per subject below; there is no blended account-wide level."
+                : `Level and difficulty use the latest result of each quiz in ${scopeLabel}.`}
+            </p>
+          </div>
+        )}
+
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3">
             <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -398,19 +397,6 @@ setExportingPDF(false);
               </p>
             </div>
           </div>
-          {adaptiveLevel.level ? (
-            <div className={`inline-flex items-center gap-1.5 self-start rounded-full border px-3 py-1.5 text-[11px] font-bold shrink-0 ${levelTone.chip}`}>
-              <span className={`h-2 w-2 rounded-full ${levelTone.dot}`} />
-              <span>{adaptiveLevel.level}</span>
-              <span className="opacity-70 font-semibold">
-                · {adaptiveLevel.hasAttempts ? `${adaptiveLevel.averageScore}% latest avg` : "No attempts yet"}
-              </span>
-            </div>
-          ) : (
-            <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
-              Select a subject to see its adaptive level
-            </span>
-          )}
         </div>
 
         {scopeIsAll ? (

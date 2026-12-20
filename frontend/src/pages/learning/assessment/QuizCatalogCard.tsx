@@ -76,15 +76,6 @@ export function QuizCatalogCard({
           <h3 className="text-base font-bold text-foreground leading-snug">{quiz.title}</h3>
           {isTeacherQuiz && (
             <div className="flex flex-wrap items-center gap-1.5">
-              {quiz.assessmentPhase && quiz.assessmentPhase !== "practice" && (
-                <span className="px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[10px] font-bold uppercase tracking-wide">
-                  {quiz.assessmentPhase === "pre_test"
-                    ? "Pre-test"
-                    : quiz.assessmentPhase === "post_test"
-                      ? "Post-test"
-                      : "Retention"}
-                </span>
-              )}
               {reviewStatus === "pending" && (
                 <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-bold uppercase tracking-wide">
                   Pending review
@@ -93,11 +84,6 @@ export function QuizCatalogCard({
               {reviewStatus === "rejected" && (
                 <span className="px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-700 dark:text-rose-300 text-[10px] font-bold uppercase tracking-wide">
                   Rejected
-                </span>
-              )}
-              {reviewStatus === "approved" && quiz.reviewedByName && (
-                <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
-                  Reviewed by {quiz.reviewedByName}
                 </span>
               )}
             </div>
