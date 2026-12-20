@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { TrendingUp, Download, BarChart2, ChevronRight, Gauge } from "lucide-react";
+import { TrendingUp, Download, BarChart2, ChevronRight, Gauge, Target, Layers } from "lucide-react";
 import {
   BarChart,
   Bar,
@@ -15,12 +15,37 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { authFetch } from "../../utils/authFetch";
-import { CardDetailModal, WeakTopicsDetail, AttemptsDetail } from "../../components/CardDetailModal";
-import type { StudentProgress, Recommendation, RecommendationStep } from "../../types";
+import { CardDetailModal, WeakTopicsDetail, AttemptsDetail, AveragePerformanceDetail } from "../../components/CardDetailModal";
+import type { StudentProgress, Recommendation, RecommendationStep, LearningLevel } from "../../types";
 import { ChartGradientDefs } from "../../utils/chartTheme";
 import { chartTooltipProps, BRAND_BAR_FILL } from "../../utils/chartThemeConstants";
+import { PASSING_MARK, getAdaptiveLevelState } from "./adaptiveLevel";
 
 type DetailCardKey = "weak" | "average" | "assessments";
+
+const NEUTRAL_TONE = {
+  chip: "border-border bg-card text-muted-foreground",
+  dot: "bg-muted",
+  bar: "bg-muted",
+};
+
+const LEVEL_TONE: Record<LearningLevel, { chip: string; dot: string; bar: string }> = {
+  Beginner: {
+    chip: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+    dot: "bg-amber-500",
+    bar: "bg-amber-500",
+  },
+  Intermediate: {
+    chip: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+    dot: "bg-sky-500",
+    bar: "bg-sky-500",
+  },
+  Advanced: {
+    chip: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    dot: "bg-emerald-500",
+    bar: "bg-emerald-500",
+  },
+};
 
 function stepTypeLabel(type: string): string {
   switch (type) {
@@ -71,34 +96,77 @@ export const ProgressAnalyticsPage: React.FC<{ onOpenWeakTopic?: (topic: string)
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [exportingPDF, setExportingPDF] = useState(false);
   const [detailCard, setDetailCard] = useState<DetailCardKey | null>(null);
+  const [scopeLoading, setScopeLoading] = useState(false);
+  const fetchProgressRef = useRef<((subjectId?: string | null) => Promise<void>) | null>(null);
 
   useEffect(() => {
     let isSubscribed = true;
-    const fetchData = async () => {
+    const requestIdRef = { current: 0 };
+
+    const fetchProgress = async (subjectId?: string | null) => {
+      const requestId = ++requestIdRef.current;
+      setScopeLoading(true);
       try {
         const studentId = currentUser?.id || "";
+        const query = subjectId ? `?subjectId=${encodeURIComponent(subjectId)}` : "";
         const [progRes, recRes] = await Promise.all([
-          authFetch(`/api/progress/${studentId}`),
-          authFetch(`/api/recommendations/${studentId}`),
+          authFetch(`/api/progress/${studentId}${query}`),
+          authFetch(`/api/recommendations/${studentId}${query}`),
         ]);
+        if (requestIdRef.current !== requestId || !isSubscribed) return;
         if (progRes.ok) {
           const progData = await progRes.json();
           if (isSubscribed) setProgress(progData);
+        } else {
+          console.error("Progress analytics error:", await progRes.text());
         }
         if (recRes.ok) {
           const recData = await recRes.json();
           if (isSubscribed) setRecommendations(recData);
+        } else {
+          console.error("Recommendations error:", await recRes.text());
         }
       } catch (err) {
+        if (requestIdRef.current === requestId && isSubscribed) setScopeLoading(false);
         console.error("Progress analytics error:", err);
       }
+      if (requestIdRef.current === requestId && isSubscribed) setScopeLoading(false);
     };
 
-    fetchData();
+    fetchProgress(null);
+    fetchProgressRef.current = fetchProgress;
     return () => {
       isSubscribed = false;
     };
   }, [currentUser?.id]);
+
+  const selectedScope = progress?.scope ?? {
+    scopeId: "all",
+    scopeType: "all" as const,
+    subjectId: null,
+    subjectName: "All subjects",
+    subjectCode: null,
+  };
+  const availableSubjects = progress?.subjectLevels ?? [];
+  const scopeIsAll = selectedScope.scopeType === "all";
+  const adaptiveLevel = getAdaptiveLevelState(progress);
+  const levelTone = adaptiveLevel.level ? LEVEL_TONE[adaptiveLevel.level] : NEUTRAL_TONE;
+
+  const scopeLabel =
+    selectedScope.subjectName ?? (scopeIsAll ? "All subjects" : "Personal Practice");
+
+  const handleSelectScope = useCallback(
+    (scope: SubjectLevelSummary | null) => {
+      const subjectId =
+        scope?.scopeType === "subject"
+          ? scope.subjectId
+          : scope?.scopeType === "personal"
+            ? "personal"
+            : null;
+      fetchProgressRef.current?.(subjectId);
+    },
+    []
+  );
 
   const chartData = progress?.topicPerformances ?? [];
 
@@ -107,6 +175,12 @@ export const ProgressAnalyticsPage: React.FC<{ onOpenWeakTopic?: (topic: string)
       quiz: `Quiz ${i + 1}`,
       score: att.percentage,
     })) ?? [];
+
+  const difficultyTiles = [
+    { label: "Easy", range: "< 50%", count: adaptiveLevel.difficulty.easy, tone: "text-emerald-600 dark:text-emerald-400", bar: "bg-emerald-500" },
+    { label: "Medium", range: "50–74%", count: adaptiveLevel.difficulty.medium, tone: "text-sky-600 dark:text-sky-400", bar: "bg-sky-500" },
+    { label: "Hard", range: "≥ 75%", count: adaptiveLevel.difficulty.hard, tone: "text-amber-600 dark:text-amber-400", bar: "bg-amber-500" },
+  ];
 
 const handleExportPDF = async () => {
     if (exportingPDF) return;
@@ -133,8 +207,17 @@ const handleExportPDF = async () => {
 
       const content = [
         `**Student:** ${currentUser?.name ?? "—"} | **Email:** ${currentUser?.email ?? "—"}`,
+        `**Scope:** ${scopeLabel}`,
         `**Average score:** ${progress?.averageScore ?? 0}% | **Quizzes completed:** ${progress?.totalQuizzesTaken ?? 0}`,
-        `**Flashcard decks generated:** ${progress?.totalFlashcardDecksGenerated ?? 0}`,
+        `**Flashcard decks generated:** ${progress?.totalFlashcardDecksGenerated ?? 0} (account total)`,
+        "",
+        "## Levels by subject",
+        ...progress?.subjectLevels?.map(
+          (s) =>
+            `- ${s.subjectName}${s.subjectCode ? ` (${s.subjectCode})` : ""}: ${
+              s.hasAttempts ? `${s.learningLevel ?? "—"} at ${s.averageScore}%` : "No attempts yet"
+            }`
+        ) ?? [],
         "",
         "## Topic Performance",
         ...(topics.length ? topics : ["- No topic data yet."]),
@@ -208,8 +291,9 @@ setExportingPDF(false);
             <p className="text-xs font-semibold text-muted-foreground">Average Performance</p>
             <ChevronRight className="w-4 h-4 text-muted-foreground/50 group-hover:text-primary transition-colors" />
           </div>
+          <p className="text-[10px] text-muted-foreground">{scopeIsAll ? "Across all subjects" : `In ${scopeLabel}`}</p>
           <p className="text-3xl font-black text-foreground mt-1">
-            {typeof progress?.averageScore === "number" ? `${progress.averageScore}%` : "—"}
+            {typeof progress?.averageScore === "number" ? `${progress.averageScore}%` : "-"}
           </p>
           <p className="text-[11px] text-muted-foreground mt-1">Passing mark is 70%</p>
         </button>
@@ -223,6 +307,7 @@ setExportingPDF(false);
             <p className="text-xs font-semibold text-muted-foreground">Total Assessments Completed</p>
             <ChevronRight className="w-4 h-4 text-muted-foreground/50 group-hover:text-primary transition-colors" />
           </div>
+          <p className="text-[10px] text-muted-foreground">{scopeIsAll ? "Across all subjects" : `In ${scopeLabel}`}</p>
           <p className="text-3xl font-black text-foreground mt-1">{progress?.totalQuizzesTaken ?? 0}</p>
           <p className="text-[11px] text-muted-foreground mt-1">Automatically graded</p>
         </button>
@@ -243,46 +328,278 @@ setExportingPDF(false);
         </button>
       </div>
 
-      {/* Adaptive level explainer */}
-      <div className="bg-card p-6 rounded-2xl border border-border shadow-xs space-y-4">
-        <div className="flex items-center gap-2">
-          <Gauge className="w-4 h-4 text-primary" />
-          <div>
-            <h3 className="text-sm font-bold text-foreground">How your level adapts</h3>
-            <p className="text-[11px] text-muted-foreground">
-              The system uses your latest score for each quiz in the subject, then tunes practice difficulty per topic.
-            </p>
+      {/* Subject scope selector */}
+      {progress && (
+        <div className="bg-card p-3 sm:p-4 rounded-2xl border border-border shadow-xs space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Viewing scope</p>
           </div>
+          <div className="overflow-x-auto pb-1">
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => handleSelectScope(null)}
+                aria-pressed={scopeIsAll}
+                disabled={scopeLoading}
+                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors shrink-0 ${
+                  scopeIsAll
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-border bg-card text-muted-foreground hover:border-primary/50"
+                } ${scopeLoading ? "opacity-60 cursor-not-allowed" : ""}`}
+              >
+                All subjects
+              </button>
+              {availableSubjects.map((subject) => {
+                const isSelected =
+                  selectedScope.scopeId === subject.scopeId &&
+                  selectedScope.scopeType === subject.scopeType;
+                return (
+                  <button
+                    key={subject.scopeId}
+                    type="button"
+                    onClick={() => handleSelectScope(subject)}
+                    aria-pressed={isSelected}
+                    disabled={scopeLoading}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors shrink-0 ${
+                      isSelected
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border bg-card text-muted-foreground hover:border-primary/50"
+                    } ${scopeLoading ? "opacity-60 cursor-not-allowed" : ""}`}
+                  >
+                    {subject.subjectName}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            {scopeIsAll
+              ? "Levels are calculated per subject below; there is no blended account-wide level."
+              : `Level and difficulty use the latest result of each quiz in ${scopeLabel}.`}
+          </p>
+        </div>
+      )}
+
+      {/* Adaptive level explainer */}
+      <div className="bg-card p-5 sm:p-6 rounded-2xl border border-border shadow-xs space-y-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Gauge className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-foreground">
+                {scopeIsAll ? "Levels by subject" : `How your level adapts in ${scopeLabel}`}
+              </h3>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                {scopeIsAll
+                  ? "Each subject below uses its own latest-attempt average. Select a subject to see its full level breakdown and included quizzes."
+                  : "Your level follows your latest score on each quiz in this subject. Each topic then sets its own practice difficulty."}
+              </p>
+            </div>
+          </div>
+          {adaptiveLevel.level ? (
+            <div className={`inline-flex items-center gap-1.5 self-start rounded-full border px-3 py-1.5 text-[11px] font-bold shrink-0 ${levelTone.chip}`}>
+              <span className={`h-2 w-2 rounded-full ${levelTone.dot}`} />
+              <span>{adaptiveLevel.level}</span>
+              <span className="opacity-70 font-semibold">
+                · {adaptiveLevel.hasAttempts ? `${adaptiveLevel.averageScore}% latest avg` : "No attempts yet"}
+              </span>
+            </div>
+          ) : (
+            <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
+              Select a subject to see its adaptive level
+            </span>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="bg-muted/20 border border-border rounded-xl p-3">
-            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Current level</p>
-            <p className="text-lg font-black text-foreground">
-              {progress?.learningLevel || "Beginner"}
-            </p>
-            <p className="text-[10px] text-muted-foreground">
-              Beginner &lt; 60% · Intermediate 60–79% · Advanced ≥ 80%
-            </p>
+        {scopeIsAll ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {availableSubjects.map((subject) => {
+              const subjectTone =
+                subject.learningLevel === null
+                  ? NEUTRAL_TONE
+                  : LEVEL_TONE[subject.learningLevel];
+              return (
+                <div
+                  key={subject.scopeId}
+                  className="rounded-xl border border-border bg-card p-4 space-y-3 cursor-pointer hover:bg-primary/5 transition-colors"
+                  onClick={() => handleSelectScope(subject)}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
+                        {subject.subjectName}
+                      </p>
+                    </div>
+                    {subject.hasAttempts ? (
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${subjectTone.chip}`}>
+                        {subject.learningLevel}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-bold text-muted-foreground">
+                        No level
+                      </span>
+                    )}
+                  </div>
+                  {subject.hasAttempts ? (
+                    <>
+                      <p className="text-2xl font-black text-foreground">
+                        {subject.averageScore}%
+                      </p>
+                      <p className="text-[10px] text-muted-foreground">
+                        {subject.quizzesTaken} quiz{subject.quizzesTaken === 1 ? "" : "s"} ·
+                        {subject.lastAttemptAt ?? "—"}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-[11px] text-muted-foreground">
+                      No attempts yet in this subject.
+                    </p>
+                  )}
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {subject.subjectId ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(`/subjects/${encodeURIComponent(subject.subjectId)}`);
+                        }}
+                        className="w-full text-center text-[11px] font-semibold py-1.5 rounded-xl border border-primary bg-primary/5 text-primary hover:bg-primary/10"
+                      >
+                        View subject details
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={subject.totalQuizzes === 0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (subject.totalQuizzes > 0) {
+                          navigate(
+                            subject.subjectId
+                              ? `/assessments?subjectId=${encodeURIComponent(subject.subjectId)}`
+                              : "/assessments"
+                          );
+                        }
+                      }}
+                      className={`w-full text-center text-[11px] font-semibold py-1.5 rounded-xl border transition-colors ${
+                        subject.totalQuizzes > 0
+                          ? "border-border bg-muted/20 text-muted-foreground hover:border-primary/50 hover:bg-primary/5"
+                          : "border-border bg-muted/50 text-muted-foreground cursor-not-allowed"
+                      }`}
+                    >
+                      {subject.totalQuizzes > 0 ? "Take a quiz" : "No active quizzes today."}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
-          <div className="bg-muted/20 border border-border rounded-xl p-3">
-            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Next milestone</p>
-            <p className="text-[11px] text-foreground mt-1">
-              {!progress?.learningLevel || progress.learningLevel === "Beginner"
-                ? "Raise your latest-attempt average to 60% to reach Intermediate."
-                : progress.learningLevel === "Intermediate"
-                  ? "Raise your latest-attempt average to 80% to reach Advanced."
-                  : "Stay at 80%+ to keep Advanced. Focus on any topic below 70%."}
-            </p>
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-12">
+            <div className="lg:col-span-5 rounded-2xl border border-border bg-muted/20 p-4 space-y-4">
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Current level</p>
+                  <p className="text-2xl font-black text-foreground leading-tight">{adaptiveLevel.level}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Latest-attempt avg</p>
+                  <p className="text-xl font-black text-foreground tabular-nums">
+                    {adaptiveLevel.hasAttempts ? `${adaptiveLevel.averageScore}%` : "—"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="relative h-2.5 rounded-full bg-muted overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${levelTone.bar}`}
+                    style={{ width: `${adaptiveLevel.averageScore}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[10px] font-semibold text-muted-foreground">
+                  <span>Beginner 0%</span>
+                  <span>Intermediate 60%</span>
+                  <span>Advanced 80%+</span>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2 rounded-xl border border-border bg-card p-3">
+                <Target className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Next milestone</p>
+                  <p className="text-[11px] text-foreground leading-relaxed">{adaptiveLevel.nextMilestoneText}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 space-y-3">
+              {adaptiveLevel.levelBasis && (
+                <div className="rounded-2xl border border-border bg-muted/20 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-foreground">Included quizzes</p>
+                    <p className="text-[10px] text-muted-foreground">
+                      Latest result per quiz in {scopeLabel}
+                    </p>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {adaptiveLevel.levelBasis.quizzes.map((quiz) => (
+                      <div
+                        key={quiz.quizId}
+                        className="p-3 rounded-xl border border-border bg-card space-y-1"
+                      >
+                        <p className="text-xs font-bold text-foreground truncate">{quiz.quizTitle}</p>
+                        <p className="text-[10px] text-muted-foreground">
+                          {quiz.percentage}% · {quiz.subjectName}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="rounded-2xl border border-border bg-muted/20 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-primary" />
+                    <p className="text-xs font-bold text-foreground">Practice difficulty by topic</p>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">
+                    {adaptiveLevel.difficulty.trackedTopics} topic{adaptiveLevel.difficulty.trackedTopics === 1 ? "" : "s"} tracked · mastery at {PASSING_MARK}%
+                  </p>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {difficultyTiles.map((tile) => (
+                    <div key={tile.label} className="rounded-xl border border-border bg-card p-3 space-y-1.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{tile.label}</p>
+                      <p className={`text-lg font-black tabular-nums leading-none ${tile.tone}`}>{tile.count}</p>
+                      <p className="text-[10px] text-muted-foreground">accuracy {tile.range}</p>
+                      <div className="h-1 rounded-full bg-muted overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${tile.bar}`}
+                          style={{
+                            width: `${
+                              adaptiveLevel.difficulty.trackedTopics > 0
+                                ? (tile.count / adaptiveLevel.difficulty.trackedTopics) * 100
+                                : 0
+                            }%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[10px] text-muted-foreground leading-relaxed">
+                  Topic accuracy &lt; 50% → easy · 50–74% → medium · ≥ 75% → hard. Mastery is {PASSING_MARK}%; topics below it appear in your weak list.
+                  {adaptiveLevel.difficulty.trackedTopics > 0 &&
+                    ` You have ${adaptiveLevel.difficulty.strongTopics} mastered and ${adaptiveLevel.difficulty.needsReview} needing review.`}
+                </p>
+              </div>
+            </div>
           </div>
-          <div className="bg-muted/20 border border-border rounded-xl p-3">
-            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Practice difficulty</p>
-            <p className="text-[11px] text-foreground mt-1">
-              Topic accuracy &lt; 50% → easy · 50–74% → medium · ≥ 75% → hard.
-              Mastery is 70%; topics below it appear in your weak list.
-            </p>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Charts Grid */}
@@ -464,7 +781,7 @@ setExportingPDF(false);
       <CardDetailModal
         open={detailCard === "weak"}
         title="Detected Weak Topics"
-        subtitle={`You have ${progress?.weakTopics?.length ?? 0} topic${(progress?.weakTopics?.length ?? 0) === 1 ? "" : "s"} that need review.`}
+        subtitle={`You have ${progress?.weakTopics?.length ?? 0} topic${(progress?.weakTopics?.length ?? 0) === 1 ? "" : "s"} that need review${scopeIsAll ? " across all subjects" : ` in ${scopeLabel}`}.`}
         onClose={() => setDetailCard(null)}
       >
         <WeakTopicsDetail
@@ -483,13 +800,23 @@ setExportingPDF(false);
       </CardDetailModal>
 
       <CardDetailModal
-        open={detailCard === "average" || detailCard === "assessments"}
-        title={detailCard === "average" ? "Average Performance" : "Completed Assessments"}
-        subtitle={
-          detailCard === "average"
-            ? `Overall average: ${typeof progress?.averageScore === "number" ? `${progress.averageScore}%` : "—"} (passing mark is 70%)`
-            : `${progress?.totalQuizzesTaken ?? 0} assessment${(progress?.totalQuizzesTaken ?? 0) === 1 ? "" : "s"} completed`
-        }
+        open={detailCard === "average"}
+        title="Average Performance"
+        subtitle={`Latest-attempt average${scopeIsAll ? " across all subjects" : ` in ${scopeLabel}`}: ${adaptiveLevel.hasAttempts ? `${adaptiveLevel.averageScore}%` : "—"} (passing mark is ${PASSING_MARK}%)`}
+        onClose={() => setDetailCard(null)}
+      >
+        <AveragePerformanceDetail
+          averageScore={progress?.averageScore ?? 0}
+          quizzesCompleted={progress?.totalQuizzesTaken ?? 0}
+          performances={progress?.topicPerformances ?? []}
+          passingMark={PASSING_MARK}
+        />
+      </CardDetailModal>
+
+      <CardDetailModal
+        open={detailCard === "assessments"}
+        title="Completed Assessments"
+        subtitle={`${progress?.totalQuizzesTaken ?? 0} distinct assessment${(progress?.totalQuizzesTaken ?? 0) === 1 ? "" : "s"} completed${scopeIsAll ? " across all subjects" : ` in ${scopeLabel}`} · showing ${progress?.recentQuizAttempts?.length ?? 0} recent attempt${(progress?.recentQuizAttempts?.length ?? 0) === 1 ? "" : "s"}`}
         onClose={() => setDetailCard(null)}
       >
         <AttemptsDetail attempts={progress?.recentQuizAttempts ?? []} />
