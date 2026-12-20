@@ -107,6 +107,7 @@ def build_material_outline(material, file_bytes=None, ext=None, use_ai=True, tex
     """
     if material is None:
         return []
+    material_id = material.material_id
     try:
         TopicModel.query.filter_by(material_id=material.material_id).delete(synchronize_session=False)
 
@@ -166,16 +167,19 @@ def build_material_outline(material, file_bytes=None, ext=None, use_ai=True, tex
         material.outline_status = "ready"
         material.outline_summary = json.dumps([row.name for row in created])
         if not _commit_or_warn("material outline"):
-            material.outline_status = "failed"
-            _commit_or_warn("material outline status")
-            return []
+            raise RuntimeError("outline commit failed")
         return created
     except Exception as e:
         db.session.rollback()
-        print(f"[Outline] Outline build failed for {getattr(material, 'material_id', '?')}: {e}")
+        print(f"[Outline] Outline build failed for {material_id}: {e}")
         try:
-            material.outline_status = "failed"
-            _commit_or_warn("material outline status")
+            # _commit_or_warn may have removed the failed session. Re-fetch the
+            # row in the current session so the failure status is persisted
+            # without depending on the caller's now-detached instance.
+            fresh = db.session.get(MaterialModel, material_id)
+            if fresh is not None:
+                fresh.outline_status = "failed"
+                _commit_or_warn("outline failure status")
         except Exception:
             db.session.rollback()
         return []

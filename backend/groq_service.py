@@ -194,12 +194,17 @@ def call_groq_ai(prompt: str, system_prompt: str = "You are StudyLens AI, an ada
 
 
 GROQ_VISION_MODELS = (
-    "llama-3.2-90b-vision-preview",
-    "llama-3.2-11b-vision-preview",
-    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "qwen/qwen3.8-27b",
 )
 
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp")
+
+
+def _groq_vision_models():
+    """Return the configured vision model candidate list, de-duplicated."""
+    override = (os.getenv("GROQ_VISION_MODEL") or "").strip()
+    candidates = ([override] if override else []) + list(GROQ_VISION_MODELS)
+    return tuple(dict.fromkeys(model for model in candidates if model))
 
 
 def describe_image_with_groq(image_base64: str, mime: str = "image/png") -> str:
@@ -224,7 +229,7 @@ def describe_image_with_groq(image_base64: str, mime: str = "image/png") -> str:
 
     try:
         client = OpenAI(api_key=api_key, base_url=GROQ_API_URL, timeout=REQUEST_TIMEOUT_SECONDS, max_retries=1)
-        for model in GROQ_VISION_MODELS:
+        for model in _groq_vision_models():
             try:
                 response = client.responses.create(
                     model=model,
@@ -249,8 +254,9 @@ def describe_image_with_groq(image_base64: str, mime: str = "image/png") -> str:
                     max_output_tokens=GROQ_MAX_OUTPUT_TOKENS,
                 )
             except APIStatusError as err:
-                if err.status_code == 404:
-                    # Vision model unavailable -> try the next candidate.
+                if err.status_code in (400, 404):
+                    # Model decommissioned/unavailable -> try the next candidate.
+                    print(f"[Groq Vision] Model {model} unavailable (HTTP {err.status_code}); trying next model.")
                     continue
                 if err.status_code in (429, 413):
                     time.sleep(2)

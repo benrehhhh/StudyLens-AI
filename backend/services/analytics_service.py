@@ -21,6 +21,19 @@ MASTERY_THRESHOLD = 70
 MIN_TOPIC_SAMPLE = 3
 
 
+def learning_level_for_average(average_score):
+    """Map a latest-attempt average onto the shared adaptive level scale."""
+    try:
+        score = float(average_score or 0)
+    except (TypeError, ValueError):
+        score = 0.0
+    if score >= 80:
+        return "Advanced"
+    if score >= 60:
+        return "Intermediate"
+    return "Beginner"
+
+
 def classify_topic(entry, mastery=None, min_sample=None):
     """Return ``insufficient`` | ``strong`` | ``weak`` for a topic stat entry."""
     mastery = MASTERY_THRESHOLD if mastery is None else mastery
@@ -51,8 +64,9 @@ def _build_student_learning_profile(student_id, subject_id=None):
             attempts_q = attempts_q.filter_by(subject_id=subject_id)
         attempts = attempts_q.all()
         if attempts:
-            scores = [a.percentage for a in attempts]
-            profile["averageScore"] = round(sum(scores) / len(scores), 1)
+            latest_summary = summarize_latest_attempts(attempts)
+            profile["averageScore"] = latest_summary["averageScore"]
+            profile["learningLevel"] = latest_summary["learningLevel"] or "Beginner"
             profile["attemptCount"] = len(attempts)
             profile["lastActivity"] = attempts[0].submitted_at
             weak_counts = {}
@@ -70,16 +84,18 @@ def _build_student_learning_profile(student_id, subject_id=None):
             prog = prog_res.first()
             if prog:
                 profile["completionPercentage"] = prog.completion_percentage or 0.0
-                profile["learningLevel"] = prog.learning_level or "Intermediate"
     except Exception as e:
         print("[Database] Could not build learning profile:", e)
     return profile
 
 
-def _quiz_topic_index():
-    """topicTag lookup from questionId using all persisted quizzes."""
+def _quiz_topic_index(quiz_ids=None):
+    """topicTag lookup from questionId, optionally limited to scoped quizzes."""
     index = {}
-    for qz in QuizModel.query.all():
+    if not quiz_ids:
+        return index
+    query = QuizModel.query.filter(QuizModel.quiz_id.in_(list(quiz_ids)))
+    for qz in query.all():
         try:
             for q in json.loads(qz.questions_json):
                 index[str(q.get("id"))] = q.get("topicTag") or "General Concepts"
@@ -88,9 +104,19 @@ def _quiz_topic_index():
     return index
 
 
-def _aggregate_topic_performance(attempts):
+def _attempt_quiz_ids(attempts):
+    return {
+        getattr(att, "quiz_id", None)
+        for att in attempts
+        if getattr(att, "quiz_id", None)
+    }
+
+
+def _aggregate_topic_performance(attempts, quiz_ids=None):
     """topic -> {total, correct, accuracyPercentage} from persisted quiz attempts."""
-    topic_index = _quiz_topic_index()
+    if quiz_ids is None:
+        quiz_ids = _attempt_quiz_ids(attempts)
+    topic_index = _quiz_topic_index(quiz_ids)
     topic_map = {}
     for att in attempts:
         try:
@@ -110,20 +136,36 @@ def _aggregate_topic_performance(attempts):
     return topic_map
 
 
-def _topic_parent_index():
-    """Map a child topic's normalized key to its parent (chapter) display name."""
-    rows = TopicModel.query.all()
+def _topic_parent_index(topic_keys=None):
+    """Map a child topic's normalized key to its parent (chapter) display name.
+
+    When ``topic_keys`` is given, only topics matching those keys (and their
+    parent rows) are loaded instead of scanning every persisted topic.
+    """
+    keys = {normalize_topic_key(k) for k in topic_keys if k} if topic_keys else set()
+    if keys:
+        rows = TopicModel.query.filter(TopicModel.normalized_key.in_(list(keys))).all()
+    else:
+        rows = TopicModel.query.all()
     by_id = {row.topic_id: row for row in rows}
+    parent_ids = {
+        row.parent_id
+        for row in rows
+        if row.parent_id and row.parent_id not in by_id
+    }
+    if parent_ids:
+        for row in TopicModel.query.filter(TopicModel.topic_id.in_(list(parent_ids))).all():
+            by_id[row.topic_id] = row
     parent_by_key = {}
     for row in rows:
-        if row.parent_id and row.parent_id in by_id:
-            parent_by_key[row.normalized_key or normalize_topic_key(row.name)] = by_id[row.parent_id].name
+        if row.normalized_key and row.parent_id and row.parent_id in by_id:
+            parent_by_key[row.normalized_key] = by_id[row.parent_id].name
     return parent_by_key
 
 
-def _rollup_topic_performance(topic_map):
+def _rollup_topic_performance(topic_map, topic_keys=None):
     """Aggregate per-topic stats up to their chapter/parent topic."""
-    parent_by_key = _topic_parent_index()
+    parent_by_key = _topic_parent_index(topic_keys)
     rollup = {}
     for topic, d in (topic_map or {}).items():
         parent = parent_by_key.get(normalize_topic_key(topic)) or topic
@@ -311,13 +353,14 @@ def _build_pre_post_report(subject_id):
     }
 
 
-def _first_match_for_topic(topic):
+def _first_match_for_topic(topic, subject_id=None):
     """Best-effort lookups of study content tied to a topic (first match wins).
 
     Searches the persisted library directly: a quiz whose questions carry the
     topic tag, a material whose title/description mentions the topic, and any
-    flashcard/reviewer decks whose titles match. Plain dict output (safe for
-    jsonify).
+    flashcard/reviewer decks whose titles match. When ``subject_id`` is given,
+    matching materials/quizzes from that subject are preferred with the global
+    library as fallback. Plain dict output (safe for jsonify).
     """
     needle = (topic or "").strip().lower()
 
@@ -327,21 +370,40 @@ def _first_match_for_topic(topic):
             tags.add((q.get("topicTag") or "General Concepts").strip().lower())
         return tags
 
+    def find_material(materials):
+        if not needle:
+            return None
+        for mat in materials:
+            if needle in (mat.title or "").lower() or needle in (mat.description or "").lower():
+                return mat
+        return None
+
+    all_materials = MaterialModel.query.all()
     material = None
-    for mat in MaterialModel.query.all():
-        if needle and (needle in (mat.title or "").lower() or needle in (mat.description or "").lower()):
-            material = mat
-            break
+    if subject_id:
+        material = find_material([m for m in all_materials if m.subject_id == subject_id])
+    if material is None:
+        material = find_material(all_materials)
+
+    all_quizzes = QuizModel.query.all()
+
+    def find_quiz(quizzes):
+        if not needle:
+            return None
+        for qz in quizzes:
+            try:
+                tags = topic_tags(json.loads(qz.questions_json))
+            except Exception:
+                continue
+            if needle in tags:
+                return qz
+        return None
 
     quiz = None
-    for qz in QuizModel.query.all():
-        try:
-            tags = topic_tags(json.loads(qz.questions_json))
-        except Exception:
-            continue
-        if needle in tags:
-            quiz = qz
-            break
+    if subject_id:
+        quiz = find_quiz([q for q in all_quizzes if q.subject_id == subject_id])
+    if quiz is None:
+        quiz = find_quiz(all_quizzes)
 
     def ai_match(content_type):
         for entry in AIGeneratedContentModel.query.filter_by(content_type=content_type).all():
@@ -421,6 +483,39 @@ def _latest_attempts_by_student_quiz(attempts):
         if key not in latest:
             latest[key] = a
     return latest
+
+
+def summarize_latest_attempts(attempts):
+    """Summarize the latest attempt per quiz using the shared grading policy.
+
+    Returns the one-decimal average, its adaptive level (``None`` when there are
+    no attempts), the distinct quiz count, and the latest attempt rows ordered
+    newest-first.
+    """
+    def field(item, *names):
+        for name in names:
+            if isinstance(item, dict):
+                if name in item:
+                    return item[name]
+            else:
+                value = getattr(item, name, None)
+                if value is not None:
+                    return value
+        return None
+
+    latest = list(_latest_attempts_by_student_quiz(attempts).values())
+    latest.sort(
+        key=lambda item: field(item, "submitted_at", "submittedAt") or "",
+        reverse=True,
+    )
+    scores = [float(field(item, "percentage") or 0) for item in latest]
+    average = round(sum(scores) / len(scores), 1) if scores else 0.0
+    return {
+        "averageScore": average,
+        "learningLevel": learning_level_for_average(average) if scores else None,
+        "quizCount": len(latest),
+        "quizzes": latest,
+    }
 
 
 def _accuracy_before_latest_tagged_attempt(attempts, topic):

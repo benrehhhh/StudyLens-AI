@@ -30,6 +30,7 @@ from models.subject import StudentSubjectModel, SubjectModel
 from models.progress import StudentProgressModel
 from services.log_service import log_action
 from services.notification_service import _fan_out_quiz_notification
+from services.analytics_service import summarize_latest_attempts
 from pdf.quiz import _build_quiz_pdf
 
 def get_quizzes():
@@ -191,6 +192,46 @@ def export_quiz_aiken(quiz_id):
     response.headers["X-Aiken-Warnings"] = str(len(warnings))
     return response
 
+def _quiz_review_forbidden(quiz, current_user):
+    """Return a 403 response tuple unless ``current_user`` may review ``quiz``."""
+    role = current_user.get("role") or ""
+    user_id = current_user.get("id") or ""
+    if role not in ("teacher", "admin"):
+        return jsonify({"error": "Only instructors can review quizzes.", "code": "FORBIDDEN"}), 403
+    if role == "teacher":
+        if quiz.subject_id and quiz.subject_id != "personal":
+            subject = db.session.get(SubjectModel, quiz.subject_id)
+            if not subject or subject.teacher_id != user_id:
+                return jsonify({
+                    "error": "You can only review quizzes from a subject assigned to you.",
+                    "code": "FORBIDDEN",
+                }), 403
+        elif quiz.teacher_id != user_id:
+            return jsonify({
+                "error": "You can only review quizzes you created.",
+                "code": "FORBIDDEN",
+            }), 403
+    return None
+
+
+def get_quiz_review_report(quiz_id):
+    """Read-only quality report for the instructor review modal."""
+    quiz = db.session.get(QuizModel, quiz_id)
+    if not quiz:
+        return jsonify({"error": "Quiz not found.", "code": "NOT_FOUND"}), 404
+
+    current_user = getattr(request, "current_user", None) or {}
+    forbidden = _quiz_review_forbidden(quiz, current_user)
+    if forbidden:
+        return forbidden
+
+    try:
+        questions = json.loads(quiz.questions_json or "[]")
+    except Exception:
+        questions = []
+    return jsonify(evaluate_quiz_quality(questions)), 200
+
+
 def review_quiz(quiz_id):
     """Instructor review gate: approve or reject a quiz before it is published.
 
@@ -203,19 +244,12 @@ def review_quiz(quiz_id):
         return jsonify({"error": "Quiz not found.", "code": "NOT_FOUND"}), 404
 
     current_user = getattr(request, "current_user", None) or {}
-    role = current_user.get("role") or ""
     user_id = current_user.get("id") or ""
     reviewer_name = current_user.get("name") or quiz.created_by_name or "Reviewer"
 
-    if role not in ("teacher", "admin"):
-        return jsonify({"error": "Only instructors can review quizzes.", "code": "FORBIDDEN"}), 403
-    if role == "teacher":
-        if quiz.subject_id and quiz.subject_id != "personal":
-            subject = db.session.get(SubjectModel, quiz.subject_id)
-            if not subject or subject.teacher_id != user_id:
-                return jsonify({"error": "You can only review quizzes from a subject assigned to you.", "code": "FORBIDDEN"}), 403
-        elif quiz.teacher_id != user_id:
-            return jsonify({"error": "You can only review quizzes you created.", "code": "FORBIDDEN"}), 403
+    forbidden = _quiz_review_forbidden(quiz, current_user)
+    if forbidden:
+        return forbidden
 
     data = request.json or {}
     decision = str(data.get("decision") or "").strip().lower()
@@ -238,6 +272,7 @@ def review_quiz(quiz_id):
                 "code": "REVIEW_FAILED",
                 "errors": report["errors"],
                 "warnings": report["warnings"],
+                "issues": report["issues"],
             }), 422
         if report["warnings"] and not bool(data.get("acknowledgeWarnings")):
             return jsonify({
@@ -245,6 +280,7 @@ def review_quiz(quiz_id):
                 "code": "REVIEW_WARNINGS",
                 "errors": [],
                 "warnings": report["warnings"],
+                "issues": report["issues"],
             }), 409
         quiz.review_status = "approved"
         quiz.review_notes = notes
@@ -949,21 +985,9 @@ def submit_quiz_attempt(quiz_id):
                     .order_by(QuizAttemptModel.submitted_at.desc())
                     .all()
                 )
-                latest_by_quiz = {}
-                for a in subject_attempts:
-                    if a.quiz_id not in latest_by_quiz:
-                        latest_by_quiz[a.quiz_id] = float(a.percentage or 0)
-                average_score = (
-                    round(sum(latest_by_quiz.values()) / len(latest_by_quiz), 1)
-                    if latest_by_quiz else 0.0
-                )
-
-                if average_score >= 80:
-                    learning_level = "Advanced"
-                elif average_score >= 60:
-                    learning_level = "Intermediate"
-                else:
-                    learning_level = "Beginner"
+                latest_summary = summarize_latest_attempts(subject_attempts)
+                average_score = latest_summary["averageScore"]
+                learning_level = latest_summary["learningLevel"] or "Beginner"
 
                 progress_id = generate_id("prog")
                 # Upsert by (student, subject). Generating a fresh id and looking

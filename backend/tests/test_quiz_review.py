@@ -3,6 +3,7 @@
 import json
 
 from app import UserModel, db
+from lib.quiz_review import evaluate_quiz_quality
 from models import QuizModel
 from tests.conftest import auth_headers_for
 
@@ -120,6 +121,7 @@ def test_approval_blocks_on_quality_errors(client, init_database, app_instance):
     data = resp.get_json()
     assert data["code"] == "REVIEW_FAILED"
     assert data["errors"]
+    assert any(issue["severity"] == "error" and issue["itemIndex"] == 0 for issue in data["issues"])
 
 
 def test_approval_requires_acknowledging_warnings(client, init_database, app_instance):
@@ -137,7 +139,9 @@ def test_approval_requires_acknowledging_warnings(client, init_database, app_ins
         headers=headers,
     )
     assert warn.status_code == 409
-    assert warn.get_json()["code"] == "REVIEW_WARNINGS"
+    warn_data = warn.get_json()
+    assert warn_data["code"] == "REVIEW_WARNINGS"
+    assert any(issue["severity"] == "warning" and issue["itemIndex"] is None for issue in warn_data["issues"])
 
     ack = client.post(
         "/api/quizzes/qz-review/review",
@@ -241,3 +245,77 @@ def test_reject_unpublishes_quiz(client, init_database, app_instance):
     assert data["reviewStatus"] == "rejected"
     assert data["isPublished"] is False
     assert data["reviewNotes"] == "Wrong answer key on item 3."
+
+
+def test_quality_report_endpoint_returns_structured_issue_locations(client, init_database, app_instance):
+    questions = [
+        {"id": "q-bad", "type": "multiple_choice", "question": "Broken?",
+         "options": ["Only one"], "correctAnswer": 0, "topicTag": "Topic A"},
+        {"id": "q-warn", "type": "multiple_choice", "question": "Warn?",
+         "options": ["A", "B", "C", "D", "E"], "correctAnswer": 0, "topicTag": ""},
+    ]
+    _seed_quiz(app_instance, questions)
+
+    resp = client.get("/api/quizzes/qz-review/review", headers=_headers(app_instance))
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    data = resp.get_json()
+
+    assert data["errors"]
+    assert data["warnings"]
+    assert any(
+        issue["severity"] == "error"
+        and issue["itemIndex"] == 0
+        and issue["questionId"] == "q-bad"
+        for issue in data["issues"]
+    )
+    assert any(
+        issue["severity"] == "warning"
+        and issue["itemIndex"] == 1
+        and issue["questionId"] == "q-warn"
+        for issue in data["issues"]
+    )
+
+
+def test_quality_report_endpoint_requires_review_permission(client, init_database, app_instance):
+    _seed_quiz(app_instance, _clean_questions())
+    with app_instance.app_context():
+        db.session.add(UserModel(
+            user_id="tea-2", role_id=2, role="teacher",
+            first_name="Dana", last_name="Other",
+            email="dana@test.com", password_hash="hash",
+            status="active", token_version=0,
+            created_at="2026-01-01T00:00:00Z",
+        ))
+        db.session.commit()
+        other_headers = auth_headers_for(db.session.get(UserModel, "tea-2"))
+        student_headers = auth_headers_for(db.session.get(UserModel, "stu-1"))
+        owner_headers = auth_headers_for(db.session.get(UserModel, "tea-1"))
+
+    unrelated = client.get("/api/quizzes/qz-review/review", headers=other_headers)
+    assert unrelated.status_code == 403
+
+    student = client.get("/api/quizzes/qz-review/review", headers=student_headers)
+    assert student.status_code == 403
+
+    missing = client.get("/api/quizzes/missing/review", headers=owner_headers)
+    assert missing.status_code == 404
+
+
+def test_quality_issues_mark_repeated_stems_and_quiz_level_warnings():
+    questions = [
+        {"id": f"q{i}", "type": "multiple_choice", "question": "Same stem?",
+         "options": ["A", "B", "C", "D"], "correctAnswer": 0, "topicTag": "Topic A"}
+        for i in range(4)
+    ]
+
+    report = evaluate_quiz_quality(questions)
+
+    quiz_wide = [issue for issue in report["issues"] if issue["itemIndex"] is None]
+    assert any("heavily skewed" in issue["message"] for issue in quiz_wide)
+
+    repeated = [
+        issue for issue in report["issues"]
+        if issue["itemIndex"] is not None and "repeated" in issue["message"]
+    ]
+    assert [issue["itemIndex"] for issue in repeated] == [0, 1, 2, 3]
+    assert all(issue["severity"] == "warning" for issue in repeated)

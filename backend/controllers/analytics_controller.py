@@ -4,8 +4,10 @@ import datetime
 import json
 
 from flask import jsonify, request
+from sqlalchemy import func
 
 from extensions import db
+from lib.ebook_outline import normalize_topic_key
 from models import (
     AIGeneratedContentModel,
     MaterialModel,
@@ -25,7 +27,125 @@ from services.analytics_service import (
     _latest_attempt_percentages,
     _latest_attempts_by_student_quiz,
     _rollup_topic_performance,
+    _attempt_quiz_ids,
+    learning_level_for_average,
+    summarize_latest_attempts,
 )
+
+_learning_level_for_average = learning_level_for_average
+
+ALL_SCOPE_ID = "all"
+PERSONAL_SCOPE_ID = "personal"
+ALL_SCOPE = {
+    "scopeId": ALL_SCOPE_ID,
+    "scopeType": "all",
+    "subjectId": None,
+    "subjectName": "All subjects",
+    "subjectCode": None,
+}
+PERSONAL_SCOPE = {
+    "scopeId": PERSONAL_SCOPE_ID,
+    "scopeType": "personal",
+    "subjectId": None,
+    "subjectName": "Personal Practice",
+    "subjectCode": None,
+}
+
+
+def _is_personal_subject(subject_id):
+    return not subject_id or subject_id == "personal"
+
+
+def _attempts_for_scope(scope, attempts):
+    scope_type = scope["scopeType"]
+    if scope_type == "all":
+        return attempts
+    if scope_type == "personal":
+        return [a for a in attempts if _is_personal_subject(a.subject_id)]
+    return [a for a in attempts if a.subject_id == scope["subjectId"]]
+
+
+def _build_available_scopes(student_id, attempts):
+    """Return every scope the student can select: enrolled subjects, subjects
+    represented by their attempts, and Personal Practice when applicable."""
+    scopes = []
+    seen = set()
+
+    enrollments = StudentSubjectModel.query.filter_by(student_id=student_id).all()
+    enrolled_ids = [e.subject_id for e in enrollments]
+    subjects_by_id = {}
+    if enrolled_ids:
+        subjects_by_id = {
+            s.subject_id: s
+            for s in SubjectModel.query.filter(SubjectModel.subject_id.in_(enrolled_ids)).all()
+        }
+
+    for e in enrollments:
+        sub = subjects_by_id.get(e.subject_id)
+        if not sub or sub.subject_id in seen:
+            continue
+        scopes.append({
+            "scopeId": sub.subject_id,
+            "scopeType": "subject",
+            "subjectId": sub.subject_id,
+            "subjectName": sub.subject_name,
+            "subjectCode": sub.subject_code,
+        })
+        seen.add(sub.subject_id)
+
+    attempted_subject_ids = {
+        a.subject_id
+        for a in attempts
+        if not _is_personal_subject(a.subject_id) and a.subject_id not in seen
+    }
+    if attempted_subject_ids:
+        for sub in sorted(
+            SubjectModel.query.filter(SubjectModel.subject_id.in_(attempted_subject_ids)).all(),
+            key=lambda s: (s.subject_name or "").lower(),
+        ):
+            if sub.subject_id in seen:
+                continue
+            scopes.append({
+                "scopeId": sub.subject_id,
+                "scopeType": "subject",
+                "subjectId": sub.subject_id,
+                "subjectName": sub.subject_name,
+                "subjectCode": sub.subject_code,
+            })
+            seen.add(sub.subject_id)
+
+    if any(_is_personal_subject(a.subject_id) for a in attempts):
+        scopes.append(dict(PERSONAL_SCOPE))
+
+    return scopes
+
+
+def _scope_summary(scope, all_attempts):
+    scope_attempts = _attempts_for_scope(scope, all_attempts)
+    summary = summarize_latest_attempts(scope_attempts)
+    last = scope_attempts[0].submitted_at if scope_attempts else None
+    return {
+        "scopeId": scope["scopeId"],
+        "scopeType": scope["scopeType"],
+        "subjectId": scope["subjectId"],
+        "subjectName": scope["subjectName"],
+        "subjectCode": scope.get("subjectCode"),
+        "averageScore": summary["averageScore"],
+        "learningLevel": summary["learningLevel"],
+        "quizzesTaken": summary["quizCount"],
+        "attemptCount": len(scope_attempts),
+        "lastAttemptAt": str(last) if last else None,
+        "hasAttempts": bool(scope_attempts),
+    }
+
+
+def _resolve_progress_scope(requested_scope, available_scopes):
+    requested = (requested_scope or "").strip()
+    if not requested or requested == ALL_SCOPE_ID:
+        return ALL_SCOPE
+    if requested == PERSONAL_SCOPE_ID:
+        return next((s for s in available_scopes if s["scopeId"] == PERSONAL_SCOPE_ID), dict(PERSONAL_SCOPE))
+    return next((s for s in available_scopes if s["scopeId"] == requested), None)
 
 
 def get_student_progress(student_id):
@@ -47,12 +167,24 @@ def get_student_progress(student_id):
     limit = max(1, min(limit, 100))
     offset = max(0, offset)
     try:
-        attempts = QuizAttemptModel.query.filter_by(student_id=student_id).order_by(QuizAttemptModel.submitted_at.desc()).all()
-        # "Quizzes completed" counts distinct quizzes, not raw attempts (retakes
-        # of the same quiz do not multiply the stat).
-        total = len({a.quiz_id for a in attempts})
+        requested_scope = (request.args.get("subjectId") or "").strip()
+        all_attempts = QuizAttemptModel.query.filter_by(student_id=student_id).order_by(QuizAttemptModel.submitted_at.desc()).all()
+        available_scopes = _build_available_scopes(student_id, all_attempts)
+        quiz_counts = dict(
+            db.session.query(
+                QuizModel.subject_id, func.count(QuizModel.quiz_id)
+            ).group_by(QuizModel.subject_id).all()
+        )
+        scope = _resolve_progress_scope(requested_scope, available_scopes)
+        if scope is None:
+            return jsonify({
+                "error": "Subject not found or not available for this student.",
+                "code": "SUBJECT_NOT_FOUND",
+            }), 404
+        attempts = _attempts_for_scope(scope, all_attempts)
+        quiz_ids = _attempt_quiz_ids(attempts)
 
-        topic_map = _aggregate_topic_performance(attempts)
+        topic_map = _aggregate_topic_performance(attempts, quiz_ids)
         topic_performances = [
             {
                 "topic": t,
@@ -74,7 +206,7 @@ def get_student_progress(student_id):
                 "status": d.get("status", "insufficient"),
             }
             for t, d in sorted(
-                _rollup_topic_performance(topic_map).items(),
+                _rollup_topic_performance(topic_map, list(topic_map.keys())).items(),
                 key=lambda item: item[1].get("accuracyPercentage", 0),
             )
         ]
@@ -118,12 +250,79 @@ def get_student_progress(student_id):
             current_weak = historical_weak
             mastered = []
 
-        latest_pcts = _latest_attempt_percentages(attempts)
+        latest_summary = summarize_latest_attempts(attempts)
+        average_score = latest_summary["averageScore"]
+        # One level only when viewing a single scope; "All subjects" should not
+        # fabricate a blended level across unrelated subjects.
+        learning_level = (
+            None if scope["scopeType"] == "all" else latest_summary["learningLevel"]
+        )
+
+        level_basis = None
+        if scope["scopeType"] != "all":
+            level_basis = {
+                "scopeId": scope["scopeId"],
+                "scopeType": scope["scopeType"],
+                "subjectId": scope["subjectId"],
+                "subjectName": scope["subjectName"],
+                "quizCount": latest_summary["quizCount"],
+                "quizzes": [
+                    {
+                        "quizId": a.quiz_id,
+                        "quizTitle": a.quiz_title,
+                        "percentage": float(a.percentage or 0),
+                        "submittedAt": a.submitted_at,
+                        "subjectName": a.subject_name,
+                    }
+                    for a in latest_summary["quizzes"]
+                ],
+            }
+
+        scope_attempts_by_id = {
+            s["scopeId"]: _attempts_for_scope(s, all_attempts) for s in available_scopes
+        }
+        scope_summaries = {
+            scope_id: summarize_latest_attempts(scope_attempts)
+            for scope_id, scope_attempts in scope_attempts_by_id.items()
+        }
+
+        def _scope_summary_from_cached(scope, summary):
+            scope_attempts = scope_attempts_by_id[scope["scopeId"]]
+            last = scope_attempts[0].submitted_at if scope_attempts else None
+            return {
+                "scopeId": scope["scopeId"],
+                "scopeType": scope["scopeType"],
+                "subjectId": scope["subjectId"],
+                "subjectName": scope["subjectName"],
+                "subjectCode": scope.get("subjectCode"),
+                "totalQuizzes": quiz_counts.get(scope["subjectId"] or "", 0),
+                "averageScore": summary["averageScore"],
+                "learningLevel": summary["learningLevel"],
+                "quizzesTaken": summary["quizCount"],
+                "attemptCount": len(scope_attempts),
+                "lastAttemptAt": str(last) if last else None,
+                "hasAttempts": bool(scope_attempts),
+            }
+
+        subject_levels = [
+            _scope_summary_from_cached(s, scope_summaries[s["scopeId"]])
+            for s in available_scopes
+        ]
 
         payload = {
             "studentId": student_id,
-            "totalQuizzesTaken": total,
-            "averageScore": round(sum(latest_pcts) / len(latest_pcts)) if latest_pcts else 0,
+            "scope": {
+                "scopeId": scope["scopeId"],
+                "scopeType": scope["scopeType"],
+                "subjectId": scope["subjectId"],
+                "subjectName": scope["subjectName"],
+                "subjectCode": scope.get("subjectCode"),
+            },
+            "subjectLevels": subject_levels,
+            "levelBasis": level_basis,
+            "totalQuizzesTaken": latest_summary["quizCount"],
+            "averageScore": average_score,
+            "learningLevel": learning_level,
             "totalPersonalMaterialsUploaded": MaterialModel.query.filter(
                 MaterialModel.uploader_role == "student",
                 MaterialModel.subject_id.is_(None),
@@ -166,8 +365,29 @@ def get_student_recommendations(student_id):
     student = db.session.get(UserModel, student_id)
     if not student or student.role != "student":
         return jsonify({"error": "Student not found.", "code": "NOT_FOUND"}), 404
-    attempts = QuizAttemptModel.query.filter_by(student_id=student_id).order_by(QuizAttemptModel.submitted_at.desc()).all()
-    topic_map = _aggregate_topic_performance(attempts)
+    try:
+        requested_scope = (request.args.get("subjectId") or "").strip()
+        all_attempts = QuizAttemptModel.query.filter_by(student_id=student_id).order_by(QuizAttemptModel.submitted_at.desc()).all()
+        available_scopes = _build_available_scopes(student_id, all_attempts)
+        quiz_counts = dict(
+            db.session.query(
+                QuizModel.subject_id, func.count(QuizModel.quiz_id)
+            ).group_by(QuizModel.subject_id).all()
+        )
+        scope = _resolve_progress_scope(requested_scope, available_scopes)
+        if scope is None:
+            return jsonify({
+                "error": "Subject not found or not available for this student.",
+                "code": "SUBJECT_NOT_FOUND",
+            }), 404
+        attempts = _attempts_for_scope(scope, all_attempts)
+    except Exception as e:
+        print(f"[Analytics] recommendations scope failed for {student_id}: {e}")
+        return jsonify({
+            "error": "Could not compute recommendations. Please try again.",
+            "code": "RECOMMENDATIONS_FAILED",
+        }), 500
+    topic_map = _aggregate_topic_performance(attempts, _attempt_quiz_ids(attempts))
 
     stored_weak = []
     for att in attempts:
@@ -175,22 +395,41 @@ def get_student_recommendations(student_id):
             stored_weak += json.loads(att.weak_topics_json) or []
         except Exception:
             continue
-    stored_weak = list(dict.fromkeys(stored_weak))
+    deduped_stored = {}
+    for t in stored_weak:
+        display = str(t or "").strip()
+        key = normalize_topic_key(display)
+        if key and key not in deduped_stored:
+            deduped_stored[key] = display
+    stored_weak = list(deduped_stored.values())
 
-    weak_topics = []
+    grouped = {}
     for t, d in topic_map.items():
-        if d["total"] > 0 and d["accuracyPercentage"] < MASTERY_THRESHOLD:
-            weak_topics.append(t)
-    if not weak_topics:
-        weak_topics = stored_weak
+        display = str(t or "").strip()
+        key = normalize_topic_key(display)
+        if not key:
+            continue
+        entry = grouped.setdefault(key, {"topic": display, "total": 0, "correct": 0})
+        entry["total"] += int(d.get("total") or 0)
+        entry["correct"] += int(d.get("correct") or 0)
+    for entry in grouped.values():
+        total = entry["total"]
+        entry["accuracyPercentage"] = round((entry["correct"] / total) * 100) if total else 0
 
-    if not weak_topics:
+    weak_keys = [
+        key for key, entry in grouped.items()
+        if entry["total"] > 0 and entry["accuracyPercentage"] < MASTERY_THRESHOLD
+    ]
+    if not weak_keys:
+        weak_keys = list(deduped_stored.keys())
+
+    if not weak_keys:
         return jsonify([])
 
     now = datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
 
-    def accuracy_for(topic):
-        return topic_map.get(topic, {}).get("accuracyPercentage")
+    def accuracy_for(topic_key):
+        return grouped.get(topic_key, {}).get("accuracyPercentage")
 
     def difficulty_for(acc):
         if acc is None or acc < 50:
@@ -210,10 +449,14 @@ def get_student_recommendations(student_id):
         ]
 
     recommendations = []
-    for idx, topic in enumerate(weak_topics, start=1):
-        acc = accuracy_for(topic)
+    for idx, topic_key in enumerate(weak_keys, start=1):
+        topic = grouped[topic_key]["topic"] if topic_key in grouped else deduped_stored[topic_key]
+        acc = accuracy_for(topic_key)
         diff = difficulty_for(acc)
-        content = _first_match_for_topic(topic)
+        content = _first_match_for_topic(
+            topic,
+            scope["subjectId"] if scope["scopeType"] == "subject" else None,
+        )
         steps = steps_for(topic, diff, content)
         quiz_target = content["quiz"]["id"] if content["quiz"] else content["subjectId"]
         recommendations.append({
@@ -221,22 +464,9 @@ def get_student_recommendations(student_id):
             "studentId": student_id,
             "weakTopic": topic,
             "recommendationType": "quiz",
-            "title": f"Adaptive Practice Quiz: {topic}",
-            "description": f"You scored {acc if acc is not None else 'low'}% on {topic}. Retake a targeted {diff} quiz to reinforce these concepts.",
+            "title": f"Adaptive Study Plan: {topic}",
+            "description": f"You scored {acc if acc is not None else 'low'}% on {topic}. Review the material, reinforce with flashcards and the AI reviewer, then retake a targeted {diff} quiz.",
             "targetId": quiz_target,
-            "difficultyTarget": diff,
-            "accuracyPercentage": acc,
-            "createdAt": now,
-            "steps": steps,
-        })
-        recommendations.append({
-            "id": f"rec-{idx + 10}",
-            "studentId": student_id,
-            "weakTopic": topic,
-            "recommendationType": "reviewer",
-            "title": f"Targeted Reviewer: {topic}",
-            "description": f"Consolidate your understanding of {topic} with this focused reviewer before retaking quizzes.",
-            "targetId": content["reviewerId"],
             "difficultyTarget": diff,
             "accuracyPercentage": acc,
             "createdAt": now,

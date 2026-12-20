@@ -82,6 +82,7 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
     setReviewNotice,
     isReviewing,
     openReviewQuiz,
+    handleLoadQuizQuality,
     handleReviewQuiz,
     editQuestions,
     setEditQuestions,
@@ -350,6 +351,7 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
           quiz={reviewQuiz}
           notice={reviewNotice}
           isSubmitting={isReviewing}
+          onLoadQuality={handleLoadQuizQuality}
           onClose={() => {
             setReviewQuiz(null);
             setReviewNotice(null);

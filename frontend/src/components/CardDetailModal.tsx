@@ -208,6 +208,124 @@ export const WeakTopicsDetail: React.FC<{
   );
 };
 
+export const AveragePerformanceDetail: React.FC<{
+  averageScore: number;
+  passingMark?: number;
+  quizzesCompleted?: number;
+  performances?: TopicPerformance[];
+}> = ({ averageScore, passingMark = 70, quizzesCompleted = 0, performances = [] }) => {
+  const safeAverage = Math.min(100, Math.max(0, Number.isFinite(averageScore) ? averageScore : 0));
+  const passed = safeAverage >= passingMark;
+  const sorted = [...performances].sort((a, b) => a.accuracyPercentage - b.accuracyPercentage);
+  const highest = sorted[sorted.length - 1];
+  const focus = sorted.find((item) => item.accuracyPercentage < passingMark);
+  const strongCount = performances.filter((item) => item.accuracyPercentage >= passingMark).length;
+  const needsReview = performances.length - strongCount;
+  const pointsNeeded = Math.max(0, Math.ceil(passingMark - safeAverage));
+
+  return (
+    <>
+      <div
+        className={`rounded-2xl border p-4 space-y-3 ${
+          passed
+            ? "border-emerald-500/30 bg-emerald-500/10"
+            : "border-amber-500/30 bg-amber-500/10"
+        }`}
+      >
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Latest-attempt average
+            </p>
+            <p className="text-4xl font-black text-foreground tabular-nums">
+              {quizzesCompleted === 0 && performances.length === 0 ? "—" : `${Math.round(safeAverage)}%`}
+            </p>
+          </div>
+          <span
+            className={`text-[10px] font-bold px-2.5 py-1 rounded-full border ${
+              passed
+                ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/30"
+                : "text-amber-700 dark:text-amber-300 bg-amber-500/10 border-amber-500/30"
+            }`}
+          >
+            {passed ? "Above passing mark" : "Below passing mark"}
+          </span>
+        </div>
+        <div className="relative h-2 rounded-full bg-muted overflow-hidden">
+          <div
+            className={`h-full rounded-full ${passed ? "bg-emerald-500" : "bg-amber-500"}`}
+            style={{ width: `${safeAverage}%` }}
+          />
+        </div>
+        <p className="text-[11px] text-muted-foreground">
+          {passed
+            ? `You are at or above the ${passingMark}% passing mark.`
+            : `You need ${pointsNeeded} more point${pointsNeeded === 1 ? "" : "s"} to reach the ${passingMark}% passing mark.`}
+        </p>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        <div className="rounded-xl border border-border bg-muted/20 p-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Quizzes</p>
+          <p className="text-lg font-black text-foreground tabular-nums">{quizzesCompleted}</p>
+        </div>
+        <div className="rounded-xl border border-border bg-muted/20 p-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Mastered</p>
+          <p className="text-lg font-black text-emerald-600 dark:text-emerald-400 tabular-nums">{strongCount}</p>
+        </div>
+        <div className="rounded-xl border border-border bg-muted/20 p-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Review</p>
+          <p className="text-lg font-black text-amber-600 dark:text-amber-400 tabular-nums">{needsReview}</p>
+        </div>
+      </div>
+
+      {(highest || focus) && (
+        <div className="space-y-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Topic highlights
+          </p>
+          {highest && (
+            <div className="p-3 rounded-xl border border-border bg-muted/20 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-foreground truncate">{highest.topic}</p>
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${accuracyColor(highest.accuracyPercentage)}`}>
+                  Highest · {Math.round(highest.accuracyPercentage)}%
+                </span>
+              </div>
+              <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${accuracyBarColor(highest.accuracyPercentage)}`}
+                  style={{ width: `${Math.min(100, Math.max(0, highest.accuracyPercentage))}%` }}
+                />
+              </div>
+            </div>
+          )}
+          {focus && focus.topic !== highest?.topic && (
+            <div className="p-3 rounded-xl border border-border bg-muted/20 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-foreground truncate">{focus.topic}</p>
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${accuracyColor(focus.accuracyPercentage)}`}>
+                  Focus · {Math.round(focus.accuracyPercentage)}%
+                </span>
+              </div>
+              <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${accuracyBarColor(focus.accuracyPercentage)}`}
+                  style={{ width: `${Math.min(100, Math.max(0, focus.accuracyPercentage))}%` }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <p className="text-[11px] text-muted-foreground pt-1">
+        Calculated from your most recent score on each quiz. Retakes replace older scores instead of inflating the average.
+      </p>
+    </>
+  );
+};
+
 export const AttemptsDetail: React.FC<{
   attempts: AttemptDetail[];
   onAttemptClick?: (attempt: AttemptDetail, index: number) => void;

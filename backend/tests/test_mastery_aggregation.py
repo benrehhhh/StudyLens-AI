@@ -15,8 +15,8 @@ def test_classify_topic_strong_and_weak_at_threshold():
     assert classify_topic({"total": 10, "accuracyPercentage": 100}) == "strong"
 
 
-def test_rollup_topic_performance_marks_status():
-    analytics._topic_parent_index = lambda: {}
+def test_rollup_topic_performance_marks_status(monkeypatch):
+    monkeypatch.setattr(analytics, "_topic_parent_index", lambda topic_keys=None: {})
     topic_map = {
         "Mitosis": {"total": 5, "correct": 5},
         "Meiosis": {"total": 5, "correct": 2},

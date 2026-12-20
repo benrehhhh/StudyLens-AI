@@ -139,6 +139,25 @@ export type ReviewStatus = "pending" | "approved" | "rejected" | "not_required";
 export type AssessmentPhase = "practice" | "pre_test" | "post_test" | "retention";
 export type GroupTag = "experimental" | "control";
 
+export interface QuizQualityIssue {
+  severity: "error" | "warning";
+  itemIndex: number | null;
+  questionId: string | null;
+  message: string;
+}
+
+export interface QuizQualityReport {
+  errors: string[];
+  warnings: string[];
+  issues: QuizQualityIssue[];
+}
+
+export interface QuizQualityLoadResult {
+  ok: boolean;
+  report?: QuizQualityReport;
+  error?: string;
+}
+
 export interface PrePostTopicGain {
   topic: string;
   preAccuracy: number | null;
@@ -323,10 +342,53 @@ export interface MasteredTopic {
   improvedFrom?: number | null;
 }
 
+export type LearningLevel = "Beginner" | "Intermediate" | "Advanced";
+
+export interface ProgressScope {
+  scopeId: string;
+  scopeType: "all" | "subject" | "personal";
+  subjectId: string | null;
+  subjectName: string;
+  subjectCode?: string | null;
+}
+
+export interface SubjectLevelSummary {
+  scopeId: string;
+  scopeType: "subject" | "personal";
+  subjectId: string | null;
+  subjectName: string;
+  subjectCode?: string | null;
+  totalQuizzes: number;
+  averageScore: number;
+  learningLevel: LearningLevel | null;
+  quizzesTaken: number;
+  attemptCount: number;
+  lastAttemptAt: string | null;
+  hasAttempts: boolean;
+}
+
+export interface LevelBasisQuiz {
+  quizId: string;
+  quizTitle: string;
+  percentage: number;
+  submittedAt: string;
+  subjectName: string;
+}
+
+export interface LevelBasis {
+  scopeId: string;
+  scopeType: "subject" | "personal";
+  subjectId: string | null;
+  subjectName: string;
+  quizCount: number;
+  quizzes: LevelBasisQuiz[];
+}
+
 export interface StudentProgress {
   studentId: string;
   totalQuizzesTaken: number;
   averageScore: number;
+  learningLevel?: LearningLevel | null;
   totalPersonalMaterialsUploaded: number;
   totalFlashcardDecksGenerated: number;
   topicPerformances: TopicPerformance[];
@@ -335,6 +397,9 @@ export interface StudentProgress {
   strongTopics: string[];
   masteredTopics?: MasteredTopic[];
   recentQuizAttempts: QuizAttempt[];
+  scope?: ProgressScope | null;
+  subjectLevels?: SubjectLevelSummary[];
+  levelBasis?: LevelBasis | null;
 }
 
 export interface SubjectStudentGrade {

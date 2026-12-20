@@ -116,6 +116,7 @@ def run_startup_repairs(app):
         # db.create_all() is idempotent: only creates tables that don't exist.
         db.create_all()
         _add_missing_columns()
+        _widen_mismatched_text_columns()
         # Alembic bookkeeping: mark schema as current after any direct column
         # repairs so future ``alembic`` commands stay consistent.
         cfg = _get_alembic_config()
@@ -141,6 +142,8 @@ def _mysql_ddl_type(column):
     from sqlalchemy import String, Integer, Boolean, Text, Float, DateTime, BigInteger
 
     col_type = column.type
+    if isinstance(col_type, Text):
+        return "TEXT"
     if isinstance(col_type, DateTime):
         return "DATETIME(6)"
     if isinstance(col_type, String):
@@ -151,8 +154,6 @@ def _mysql_ddl_type(column):
         return "INT"
     if isinstance(col_type, Boolean):
         return "TINYINT(1)"
-    if isinstance(col_type, Text):
-        return "TEXT"
     if isinstance(col_type, Float):
         return "DOUBLE"
     # Fall back to SQLAlchemy's own compilation for unhandled types.
@@ -260,6 +261,56 @@ def _add_missing_columns():
                     print(f"[Database] could not resize column {table}.{col_name}: {short_msg}")
 
             conn.commit()
+
+
+def _widen_mismatched_text_columns():
+    """Repair TEXT columns that were created as narrower MySQL VARCHAR columns.
+
+    Older startup repairs mapped ``db.Text`` to ``VARCHAR(255)`` because the
+    DDL helper checked ``String`` before ``Text``. Long values (such as the JSON
+    outline summary) then failed strict-mode inserts. MySQL/TiDB supports
+    ``MODIFY COLUMN``; SQLite is skipped because its fresh schema is already
+    created from the model metadata.
+    """
+    from sqlalchemy import inspect, text
+    from sqlalchemy import Text
+
+    if db.engine.dialect.name not in ("mysql", "mariadb"):
+        return
+
+    inspector = inspect(db.engine)
+    with db.engine.connect() as conn:
+        for model in ALL_MODELS:
+            table = model.__tablename__
+            if not inspector.has_table(table):
+                continue
+            live_types = {
+                col["name"]: col["type"] for col in inspector.get_columns(table)
+            }
+            for column in model.__table__.columns:
+                if not isinstance(column.type, Text):
+                    continue
+                live_type = live_types.get(column.name)
+                if live_type is None or "TEXT" in str(live_type).upper():
+                    continue
+                null_clause = "NULL" if column.nullable else "NOT NULL"
+                try:
+                    conn.execute(
+                        text(
+                            f"ALTER TABLE {table} "
+                            f"MODIFY COLUMN {column.name} TEXT {null_clause}"
+                        )
+                    )
+                    print(
+                        f"[Database] widened column {table}.{column.name} "
+                        f"from {live_type} to TEXT"
+                    )
+                except Exception as e:
+                    short_msg = str(e).splitlines()[0][:160] if str(e) else e.__class__.__name__
+                    print(
+                        f"[Database] could not widen column {table}.{column.name}: {short_msg}"
+                    )
+        conn.commit()
 
 
 def _normalize_avatar_placeholders():

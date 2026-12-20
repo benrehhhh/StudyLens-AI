@@ -1,6 +1,8 @@
 """Startup schema/data repairs (P2-03) using Alembic."""
 
-from sqlalchemy import inspect
+from types import SimpleNamespace
+
+from sqlalchemy import Column, DateTime, String, Text, inspect
 
 import db.migrations as migrations
 from app import app, db
@@ -49,6 +51,69 @@ def test_data_repairs_run(app_instance):
         migrations._STARTUP_REPAIRS_RAN = False
         db.drop_all()
         run_startup_repairs(app_instance)
+
+
+def test_mysql_ddl_type_maps_text_before_string():
+    assert migrations._mysql_ddl_type(Column("summary", Text())) == "TEXT"
+    assert migrations._mysql_ddl_type(Column("title", String(120))) == "VARCHAR(120)"
+    assert (
+        migrations._mysql_ddl_type(Column("created_at", DateTime(timezone=True)))
+        == "DATETIME(6)"
+    )
+
+
+def test_widen_mismatched_text_columns_repairs_mysql_varchar(monkeypatch):
+    class FakeConnection:
+        def __init__(self):
+            self.statements = []
+            self.committed = False
+
+        def execute(self, statement):
+            self.statements.append(str(statement))
+
+        def commit(self):
+            self.committed = True
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    class FakeEngine:
+        dialect = SimpleNamespace(name="mysql")
+
+        def __init__(self):
+            self.connection = FakeConnection()
+
+        def connect(self):
+            return self.connection
+
+    class FakeInspector:
+        def has_table(self, table):
+            return table == "quizzes"
+
+        def get_columns(self, table):
+            return [{"name": "review_notes", "type": String(255)}]
+
+    fake_engine = FakeEngine()
+    monkeypatch.setattr(migrations, "db", SimpleNamespace(engine=fake_engine))
+    monkeypatch.setattr("sqlalchemy.inspect", lambda engine: FakeInspector())
+
+    migrations._widen_mismatched_text_columns()
+
+    assert any(
+        "ALTER TABLE quizzes MODIFY COLUMN review_notes TEXT" in stmt
+        for stmt in fake_engine.connection.statements
+    )
+    assert fake_engine.connection.committed is True
+
+
+def test_widen_mismatched_text_columns_skips_non_mysql(monkeypatch):
+    fake_engine = SimpleNamespace(dialect=SimpleNamespace(name="sqlite"))
+    monkeypatch.setattr(migrations, "db", SimpleNamespace(engine=fake_engine))
+
+    migrations._widen_mismatched_text_columns()
 
 
 def test_no_unused_datetime_columns_are_mapped():

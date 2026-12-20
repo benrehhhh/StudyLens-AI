@@ -575,18 +575,31 @@ def upload_material():
 
     db.session.add(new_mat)
     if sub: sub.material_count += 1
-    _commit_or_warn("material upload")
+    if not _commit_or_warn("material upload"):
+        return jsonify({
+            "error": "Could not save the material. Please try again.",
+            "code": "SAVE_FAILED",
+        }), 503
+    material_id = new_mat.material_id
+    # Snapshot the response while the committed row is attached; outline
+    # building runs afterwards and must never make serialization depend on
+    # session state.
+    response_payload = new_mat.to_dict()
 
     # Build the topic taxonomy from the document's own structure so quiz items
     # can later be tagged to real chapters/lessons. Best-effort: upload already
     # succeeded, so an outline failure must never break the request.
     try:
-        build_material_outline(new_mat, file_bytes=file_bytes, ext=file_ext, text_override=full_text)
+        outline_rows = build_material_outline(
+            new_mat, file_bytes=file_bytes, ext=file_ext, text_override=full_text
+        )
+        response_payload["outlineStatus"] = "ready" if outline_rows else "failed"
     except Exception as e:
-        print(f"[Outline] Could not build outline for {new_mat.material_id}: {e}")
+        response_payload["outlineStatus"] = "failed"
+        print(f"[Outline] Could not build outline for {material_id}: {e}")
 
     log_action(uploader_id, uploaded_by, uploader_role, "MATERIAL_UPLOAD", f"Uploaded '{title}' ({file_ext}) to Cloud Storage")
-    return jsonify(new_mat.to_dict()), 201
+    return jsonify(response_payload), 201
 
 
 def save_ai_resource_as_material():
