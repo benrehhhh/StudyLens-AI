@@ -6,6 +6,19 @@ import os
 from config import MAX_EXTRACT_PAGES, _UPLOADS_DIR
 from groq_service import IMAGE_EXTENSIONS, describe_image_with_groq
 
+# Optional OCR stack (Tesseract engine + pytesseract + Pillow). Imported
+# lazily at module load so the backend starts fine even when Tesseract is
+# not installed; _ocr_image_with_fallback degrades to "" in that case.
+try:
+    import pytesseract  # type: ignore
+except Exception:  # pragma: no cover - environment-dependent
+    pytesseract = None
+
+try:
+    from PIL import Image  # type: ignore
+except Exception:  # pragma: no cover - environment-dependent
+    Image = None
+
 def _clean_extracted_text(text, max_chars=12000):
     """Normalizes and trims extracted document text for AI consumption.
 
@@ -87,7 +100,32 @@ def _extract_text_from_file(file_bytes, ext, max_chars=12000):
             vision_text = describe_image_with_groq(image_b64, mime)
             if vision_text:
                 return _clean_extracted_text(vision_text, max_chars)
-            print(f"[Upload] Vision extraction returned no text for .{ext}; using fallback.")
+            # OCR fallback for blurry/handwritten images when vision returns nothing useful.
+            ocr_text = _ocr_image_with_fallback(file_bytes)
+            if ocr_text:
+                print(f"[Upload] OCR fallback recovered text for .{ext}")
+                return _clean_extracted_text(ocr_text, max_chars)
+            print(f"[Upload] Vision and OCR extraction returned no text for .{ext}; using fallback.")
     except Exception as e:
         print(f"[Upload] Text extraction failed for extension .{ext}: {e}")
+    return ""
+
+
+def _ocr_image_with_fallback(file_bytes):
+    """Best-effort OCR fallback for images when Groq vision returns nothing useful.
+
+    Requires ``pytesseract`` plus the Tesseract engine; gracefully returns ``""`` if
+    either is unavailable so callers degrade to the title/description fallback.
+    """
+    if pytesseract is None or Image is None:
+        return ""
+    try:
+        import io
+
+        image = Image.open(io.BytesIO(file_bytes))
+        text = pytesseract.image_to_string(image)
+        if text and text.strip():
+            return text.strip()
+    except Exception:
+        pass
     return ""

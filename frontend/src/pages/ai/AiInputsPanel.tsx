@@ -1,7 +1,6 @@
 import {
   AlertCircle,
   BookOpen,
-  Camera,
   Check,
   CheckCircle2,
   CheckSquare,
@@ -145,13 +144,26 @@ export function AiInputsPanel({ assistant }: { assistant: AIStudyAssistantContro
           ) : null}
         </div>
 
+        {uploadedFileName && sourceText && sourceText.trim().length > 0 && sourceText.trim().length < 50 && !isUploadingFile && (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-amber-700 dark:text-amber-300 text-[11px] font-semibold flex items-start space-x-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">Very little text extracted from file.</p>
+              <p className="text-[10px] mt-0.5">
+                The file may be image-based, blurry, or handwritten. Paste the text instead or
+                upload a clearer document so the AI can generate accurate results.
+              </p>
+            </div>
+          </div>
+        )}
+
         {sourceText && !isUploadingFile && (
           <details className="rounded-xl border border-border bg-muted/20 p-2.5">
             <summary className="cursor-pointer text-[11px] font-bold text-foreground">
               Review extracted text ({sourceText.length.toLocaleString()} characters)
             </summary>
             <p className="text-[10px] text-muted-foreground mt-1">
-              Check the OCR/vision reading before generating. Edit anything the camera or file got
+              Check the OCR/vision reading before generating. Edit anything the file got
               wrong; this corrected text is what the AI will use.
             </p>
             <textarea
@@ -283,20 +295,6 @@ export function AiInputsPanel({ assistant }: { assistant: AIStudyAssistantContro
                     <input
                       type="file"
                       accept=".pdf,.docx,.pptx,.txt,.png,.jpg,.jpeg"
-                      onChange={(e) => {
-                        setShowAttachMenu(false);
-                        handleDirectFileUpload(e);
-                      }}
-                      className="hidden"
-                    />
-                  </label>
-                  <label className="flex items-center space-x-2 px-3 py-2 rounded-lg hover:bg-muted cursor-pointer transition-all font-semibold text-foreground">
-                    <Camera className="w-4 h-4 text-primary" />
-                    <span>Take Photo of Notes</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
                       onChange={(e) => {
                         setShowAttachMenu(false);
                         handleDirectFileUpload(e);
