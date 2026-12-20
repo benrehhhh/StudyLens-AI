@@ -7,6 +7,8 @@ import type {
   Quiz,
   QuizQuestion,
   QuizAttempt,
+  QuizQualityIssue,
+  QuizQualityLoadResult,
   Subject,
   AssessmentPhase,
   GroupTag,
@@ -49,6 +51,7 @@ export function useAssessmentPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQuizId = searchParams.get("quizId");
   const returnTo = searchParams.get("returnTo");
+  const initialSubjectId = searchParams.get("subjectId");
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(null);
@@ -282,6 +285,21 @@ export function useAssessmentPage() {
     const canResume = Boolean(saved && saved.targetEndTime && saved.targetEndTime > Date.now());
     handleStartQuiz(target, canResume);
   }, [initialQuizId, quizzes, savedProgresses, currentUser?.id, handleStartQuiz]);
+
+  // Auto-apply subject filter when navigating from "Take a quiz" on the
+  // Adaptive Progress page (/assessments?subjectId=...). The AssessmentCatalog
+  // dropdown and visible quiz list will then show only that subject's quizzes.
+  useEffect(() => {
+    if (!initialSubjectId || initialSubjectId === "all") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSelectedSubjectFilter(initialSubjectId);
+    setSearchParams((prev) => {
+      if (!prev.has("subjectId")) return prev;
+      const next = new URLSearchParams(prev);
+      next.delete("subjectId");
+      return next;
+    }, { replace: true });
+  }, [initialSubjectId, setSelectedSubjectFilter, setSearchParams]);
 
   // Submit Quiz Handler
   const handleSubmitQuiz = useCallback(async () => {
@@ -684,6 +702,33 @@ export function useAssessmentPage() {
     setReviewNotice(notice ?? null);
   };
 
+  const handleLoadQuizQuality = useCallback(async (quiz: Quiz): Promise<QuizQualityLoadResult> => {
+    try {
+      const res = await authFetch(`/api/quizzes/${quiz.id}/review`);
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        return {
+          ok: false,
+          error:
+            typeof body?.error === "string"
+              ? body.error
+              : "Could not check this quiz's quality. Please try again.",
+        };
+      }
+      return {
+        ok: true,
+        report: {
+          errors: Array.isArray(body?.errors) ? body.errors : [],
+          warnings: Array.isArray(body?.warnings) ? body.warnings : [],
+          issues: Array.isArray(body?.issues) ? (body.issues as QuizQualityIssue[]) : [],
+        },
+      };
+    } catch (err) {
+      console.error("Load quiz quality error:", err);
+      return { ok: false, error: "Could not reach the server. Please try again." };
+    }
+  }, []);
+
   const handleReviewQuiz = async (
     quiz: Quiz,
     decision: "approve" | "reject",
@@ -710,12 +755,18 @@ export function useAssessmentPage() {
         return { ok: true };
       }
       if (body?.code === "REVIEW_WARNINGS") {
-        return { ok: false, code: "REVIEW_WARNINGS", warnings: body.warnings || [] };
+        return {
+          ok: false,
+          code: "REVIEW_WARNINGS",
+          warnings: body.warnings || [],
+          issues: Array.isArray(body.issues) ? (body.issues as QuizQualityIssue[]) : [],
+        };
       }
       return {
         ok: false,
         error: typeof body?.error === "string" ? body.error : "Could not review the quiz.",
         errors: body?.errors || [],
+        issues: Array.isArray(body?.issues) ? (body.issues as QuizQualityIssue[]) : [],
       };
     } catch (err) {
       console.error("Review quiz error:", err);
@@ -1029,6 +1080,7 @@ export function useAssessmentPage() {
     setReviewNotice,
     isReviewing,
     openReviewQuiz,
+    handleLoadQuizQuality,
     handleReviewQuiz,
     handleDownloadAiken,
     editQuestions,
