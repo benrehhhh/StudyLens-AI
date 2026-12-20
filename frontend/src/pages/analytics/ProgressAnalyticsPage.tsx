@@ -375,7 +375,7 @@ setExportingPDF(false);
             </div>
             <p className="text-[11px] text-muted-foreground mt-1">
               {scopeIsAll
-                ? "Levels are calculated per subject below; there is no blended account-wide level."
+                ? null
                 : `Level and difficulty use the latest result of each quiz in ${scopeLabel}.`}
             </p>
           </div>
