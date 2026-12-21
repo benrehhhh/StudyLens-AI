@@ -8,6 +8,7 @@ import json
 
 import pytest
 
+from app import UserModel
 from extensions import db
 from models import QuizAttemptModel, QuizModel, TopicModel
 from services.analytics_service import learning_level_for_mastery
@@ -21,6 +22,7 @@ from services.knowledge_trace_service import (
     get_topic_mastery,
     trace_attempt,
 )
+from tests.conftest import auth_headers_for
 
 
 # ---------------------------------------------------------------------------
@@ -234,3 +236,146 @@ def test_trace_attempt_skips_subjectless_personal(app_instance, init_database):
         )
         result = trace_attempt(att)
     assert result == {}
+
+
+# ---------------------------------------------------------------------------
+# Progress endpoint surfacing (BKT level/mastery + legacy fallback)
+# ---------------------------------------------------------------------------
+
+def _seed_bkt_progress_attempt(app_instance, percentage=60.0, feedback=None):
+    """Seed one quiz with two tagged questions + attempt feedback, then trace it."""
+    feedback = feedback or [
+        {"questionId": "q1", "isCorrect": True, "topic": "Topic A"},
+        {"questionId": "q2", "isCorrect": False, "topic": "Topic A"},
+    ]
+    with app_instance.app_context():
+        QuizAttemptModel.query.filter_by(student_id="stu-1", subject_id="sub-1").delete()
+        db.session.add(TopicModel(
+            topic_id="kt-prog-topic", name="Topic A", subject_id="sub-1",
+            normalized_key="topic a", order_index=0,
+            created_at="2026-01-01T00:00:00Z",
+        ))
+        db.session.add(QuizModel(
+            quiz_id="kt-prog-qz", title="Progress Quiz", subject_id="sub-1",
+            subject_name="Intro to CS", teacher_id="tea-1", quiz_type="teacher",
+            questions_json=json.dumps([
+                {"id": "q1", "type": "multiple_choice", "question": "Q1?",
+                 "options": ["A", "B", "C", "D"], "correctAnswer": 0, "topicTag": "Topic A"},
+                {"id": "q2", "type": "multiple_choice", "question": "Q2?",
+                 "options": ["A", "B", "C", "D"], "correctAnswer": 0, "topicTag": "Topic A"},
+            ]),
+            is_published=True, review_status="approved",
+            created_at="2026-01-01T00:00:00Z",
+        ))
+        db.session.add(QuizAttemptModel(
+            attempt_id="kt-prog-att", quiz_id="kt-prog-qz", student_id="stu-1",
+            subject_id="sub-1", subject_name="Intro to CS", quiz_title="Progress Quiz",
+            student_name="Alice Smith", score=int(percentage / 10), max_score=10,
+            percentage=percentage, passed=percentage >= 70,
+            answers_json=json.dumps(feedback),
+            weak_topics_json="[]", strong_topics_json="[]",
+            submitted_at="2026-05-01T10:00:00Z",
+        ))
+        db.session.commit()
+        trace_attempt(db.session.get(QuizAttemptModel, "kt-prog-att"))
+
+
+def test_progress_endpoint_surfaces_bkt_mastery_and_level(
+    client, app_instance, init_database
+):
+    _seed_bkt_progress_attempt(app_instance)
+    with app_instance.app_context():
+        headers = auth_headers_for(db.session.get(UserModel, "stu-1"))
+
+    resp = client.get("/api/progress/stu-1?subjectId=sub-1", headers=headers)
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    data = resp.get_json()
+
+    assert data["averageScore"] == 60.0
+    bkt = data["bktMastery"]
+    assert bkt is not None
+    assert bkt["topicCount"] == 1
+    assert bkt["chapterCount"] == 1
+    topic = bkt["topics"][0]
+    assert topic["topicName"] == "Topic A"
+    assert topic["pKnown"] > 0
+    assert topic["masteryPct"] == pytest.approx(topic["pKnown"] * 100, abs=0.1)
+    assert data["subjectMasteryScore"] == bkt["masteryPct"]
+    assert data["subjectLevel"] == bkt["level"]
+    # One correct + one incorrect leaves mastery below 50 -> Beginner, while
+    # the legacy 60% average would have been Intermediate.
+    assert bkt["level"] == "Beginner"
+    assert data["learningLevel"] == "Beginner"
+
+    sub_entry = next(s for s in data["subjectLevels"] if s["subjectId"] == "sub-1")
+    assert sub_entry["subjectLevel"] == "Beginner"
+    assert sub_entry["learningLevel"] == "Beginner"
+    assert sub_entry["subjectMasteryScore"] == bkt["masteryPct"]
+    assert sub_entry["averageScore"] == 60.0
+
+
+def test_progress_endpoint_uses_bkt_level_when_average_disagrees(
+    client, app_instance, init_database
+):
+    # All-correct feedback pushes BKT mastery high; the legacy average stays 50.
+    _seed_bkt_progress_attempt(
+        app_instance,
+        percentage=50.0,
+        feedback=[
+            {"questionId": "q1", "isCorrect": True, "topic": "Topic A"},
+            {"questionId": "q2", "isCorrect": True, "topic": "Topic A"},
+        ],
+    )
+    with app_instance.app_context():
+        headers = auth_headers_for(db.session.get(UserModel, "stu-1"))
+
+    resp = client.get("/api/progress/stu-1?subjectId=sub-1", headers=headers)
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    data = resp.get_json()
+
+    assert data["averageScore"] == 50.0
+    assert data["bktMastery"] is not None
+    assert data["bktMastery"]["level"] in ("Intermediate", "Advanced")
+    assert data["learningLevel"] == data["bktMastery"]["level"]
+    assert data["subjectLevel"] == data["bktMastery"]["level"]
+
+
+def test_progress_endpoint_falls_back_to_average_without_bkt_rows(
+    client, init_database, app_instance
+):
+    with app_instance.app_context():
+        headers = auth_headers_for(db.session.get(UserModel, "stu-1"))
+
+    resp = client.get("/api/progress/stu-1?subjectId=sub-1", headers=headers)
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    data = resp.get_json()
+
+    # init_database attempts are 80% and 60% -> avg 70 -> legacy Intermediate.
+    assert data["bktMastery"] is None
+    assert data["subjectLevel"] is None
+    assert data["subjectMasteryScore"] is None
+    assert data["averageScore"] == 70.0
+    assert data["learningLevel"] == "Intermediate"
+    sub_entry = next(s for s in data["subjectLevels"] if s["subjectId"] == "sub-1")
+    assert sub_entry["subjectLevel"] is None
+    assert sub_entry["subjectMasteryScore"] is None
+    assert sub_entry["learningLevel"] == "Intermediate"
+
+
+def test_progress_endpoint_all_scope_never_synthesizes_bkt_level(
+    client, app_instance, init_database
+):
+    _seed_bkt_progress_attempt(app_instance)
+    with app_instance.app_context():
+        headers = auth_headers_for(db.session.get(UserModel, "stu-1"))
+
+    resp = client.get("/api/progress/stu-1", headers=headers)
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    data = resp.get_json()
+
+    assert data["scope"]["scopeType"] == "all"
+    assert data["learningLevel"] is None
+    assert data["subjectLevel"] is None
+    assert data["bktMastery"] is None
+    sub_entry = next(s for s in data["subjectLevels"] if s["subjectId"] == "sub-1")
+    assert sub_entry["subjectLevel"] == "Beginner"

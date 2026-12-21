@@ -367,6 +367,8 @@ export interface SubjectLevelSummary {
   totalQuizzes: number;
   averageScore: number;
   learningLevel: LearningLevel | null;
+  subjectMasteryScore?: number | null;
+  subjectLevel?: LearningLevel | null;
   quizzesTaken: number;
   attemptCount: number;
   lastAttemptAt: string | null;
@@ -390,11 +392,45 @@ export interface LevelBasis {
   quizzes: LevelBasisQuiz[];
 }
 
+export interface BktTopicMastery {
+  topicId: string;
+  topicName: string;
+  parentId?: string | null;
+  pKnown: number;
+  masteryPct: number;
+  attemptCount: number;
+  correctCount: number;
+  lastUpdatedAt?: string;
+}
+
+export interface BktChapterMastery {
+  chapterId: string;
+  chapterName: string;
+  pKnown: number;
+  masteryPct: number;
+  attemptCount: number;
+  topics: BktTopicMastery[];
+}
+
+export interface BktMastery {
+  masteryPct: number;
+  level: LearningLevel;
+  topicCount: number;
+  chapterCount: number;
+  attemptCount: number;
+  lastUpdatedAt: string;
+  topics: BktTopicMastery[];
+  chapters: BktChapterMastery[];
+}
+
 export interface StudentProgress {
   studentId: string;
   totalQuizzesTaken: number;
   averageScore: number;
   learningLevel?: LearningLevel | null;
+  subjectMasteryScore?: number | null;
+  subjectLevel?: LearningLevel | null;
+  bktMastery?: BktMastery | null;
   totalPersonalMaterialsUploaded: number;
   totalFlashcardDecksGenerated: number;
   topicPerformances: TopicPerformance[];

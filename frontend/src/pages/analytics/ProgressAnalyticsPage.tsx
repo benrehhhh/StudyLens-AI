@@ -151,6 +151,7 @@ export const ProgressAnalyticsPage: React.FC<{ onOpenWeakTopic?: (topic: string)
   const scopeIsAll = selectedScope.scopeType === "all";
   const adaptiveLevel = getAdaptiveLevelState(progress);
   const levelTone = adaptiveLevel.level ? LEVEL_TONE[adaptiveLevel.level] : NEUTRAL_TONE;
+  const isBktLevel = adaptiveLevel.levelSource === "bkt";
 
   const scopeLabel =
     selectedScope.subjectName ?? (scopeIsAll ? "All subjects" : "Personal Practice");
@@ -177,9 +178,9 @@ export const ProgressAnalyticsPage: React.FC<{ onOpenWeakTopic?: (topic: string)
     })) ?? [];
 
   const difficultyTiles = [
-    { label: "Easy", range: "< 50%", count: adaptiveLevel.difficulty.easy, tone: "text-emerald-600 dark:text-emerald-400", bar: "bg-emerald-500" },
-    { label: "Medium", range: "50–74%", count: adaptiveLevel.difficulty.medium, tone: "text-sky-600 dark:text-sky-400", bar: "bg-sky-500" },
-    { label: "Hard", range: "≥ 75%", count: adaptiveLevel.difficulty.hard, tone: "text-amber-600 dark:text-amber-400", bar: "bg-amber-500" },
+    { label: "Easy", range: isBktLevel ? "< 40%" : "< 50%", count: adaptiveLevel.difficulty.easy, tone: "text-emerald-600 dark:text-emerald-400", bar: "bg-emerald-500" },
+    { label: "Medium", range: isBktLevel ? "40–69%" : "50–74%", count: adaptiveLevel.difficulty.medium, tone: "text-sky-600 dark:text-sky-400", bar: "bg-sky-500" },
+    { label: "Hard", range: isBktLevel ? "≥ 70%" : "≥ 75%", count: adaptiveLevel.difficulty.hard, tone: "text-amber-600 dark:text-amber-400", bar: "bg-amber-500" },
   ];
 
 const handleExportPDF = async () => {
@@ -489,12 +490,24 @@ setExportingPDF(false);
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Current level</p>
                   <p className="text-2xl font-black text-foreground leading-tight">{adaptiveLevel.level}</p>
+                  <p className="text-[10px] text-muted-foreground mt-0.5">
+                    {isBktLevel ? "Bayesian Knowledge Tracing" : "Average-score fallback"}
+                  </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Latest-attempt avg</p>
-                  <p className="text-xl font-black text-foreground tabular-nums">
-                    {adaptiveLevel.hasAttempts ? `${adaptiveLevel.averageScore}%` : "—"}
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    {isBktLevel ? "Traced mastery" : "Latest-attempt avg"}
                   </p>
+                  <p className="text-xl font-black text-foreground tabular-nums">
+                    {adaptiveLevel.hasAttempts
+                      ? `${isBktLevel ? (adaptiveLevel.masteryScore ?? 0) : adaptiveLevel.averageScore}%`
+                      : "—"}
+                  </p>
+                  {isBktLevel && adaptiveLevel.hasAttempts && (
+                    <p className="text-[10px] text-muted-foreground tabular-nums">
+                      avg {adaptiveLevel.averageScore}%
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -502,13 +515,13 @@ setExportingPDF(false);
                 <div className="relative h-2.5 rounded-full bg-muted overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all ${levelTone.bar}`}
-                    style={{ width: `${adaptiveLevel.averageScore}%` }}
+                    style={{ width: `${adaptiveLevel.meterScore}%` }}
                   />
                 </div>
                 <div className="flex items-center justify-between text-[10px] font-semibold text-muted-foreground">
                   <span>Beginner 0%</span>
-                  <span>Intermediate 60%</span>
-                  <span>Advanced 80%+</span>
+                  <span>{isBktLevel ? "Intermediate 50%" : "Intermediate 60%"}</span>
+                  <span>{isBktLevel ? "Advanced 70%+" : "Advanced 80%+"}</span>
                 </div>
               </div>
 
@@ -578,11 +591,66 @@ setExportingPDF(false);
                   ))}
                 </div>
                 <p className="text-[10px] text-muted-foreground leading-relaxed">
-                  Topic accuracy &lt; 50% → easy · 50–74% → medium · ≥ 75% → hard. Mastery is {PASSING_MARK}%; topics below it appear in your weak list.
+                  {isBktLevel
+                    ? "Traced mastery < 40% → easy · 40–69% → medium · ≥ 70% → hard. Mastery is 70%; topics below it appear in your weak list."
+                    : "Topic accuracy < 50% → easy · 50–74% → medium · ≥ 75% → hard. Mastery is 70%; topics below it appear in your weak list."}
                   {adaptiveLevel.difficulty.trackedTopics > 0 &&
                     ` You have ${adaptiveLevel.difficulty.strongTopics} mastered and ${adaptiveLevel.difficulty.needsReview} needing review.`}
                 </p>
               </div>
+
+              {isBktLevel && (progress?.bktMastery?.topics?.length ?? 0) > 0 && (
+                <div className="rounded-2xl border border-border bg-muted/20 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Gauge className="w-4 h-4 text-primary" />
+                      <p className="text-xs font-bold text-foreground">Traced topic mastery (BKT)</p>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground">
+                      Subject mastery {progress?.bktMastery?.masteryPct ?? 0}% · {progress?.bktMastery?.attemptCount ?? 0} traced answers
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    {(progress?.bktMastery?.topics ?? []).map((topic) => {
+                      const mastery = Math.max(0, Math.min(100, Number(topic.masteryPct ?? 0)));
+                      const chip =
+                        mastery >= PASSING_MARK
+                          ? {
+                              label: "Strong",
+                              className: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
+                              bar: "bg-emerald-500",
+                            }
+                          : mastery >= 40
+                            ? {
+                                label: "Developing",
+                                className: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30",
+                                bar: "bg-amber-500",
+                              }
+                            : {
+                                label: "Needs review",
+                                className: "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30",
+                                bar: "bg-red-500",
+                              };
+                      return (
+                        <div key={topic.topicId} className="rounded-xl border border-border bg-card p-3 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate text-[12px] font-bold text-foreground">{topic.topicName}</p>
+                            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${chip.className}`}>
+                              {chip.label}
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                            <div className={`h-full rounded-full ${chip.bar}`} style={{ width: `${mastery}%` }} />
+                          </div>
+                          <p className="text-[10px] text-muted-foreground">
+                            {mastery}% mastery · pKnown {Number(topic.pKnown ?? 0).toFixed(2)} · {topic.correctCount}/{topic.attemptCount} correct
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

@@ -32,7 +32,7 @@ from services.analytics_service import (
     learning_level_for_mastery,
     summarize_latest_attempts,
 )
-from services.knowledge_trace_service import get_topic_mastery
+from services.knowledge_trace_service import get_subject_mastery, get_topic_mastery
 
 _learning_level_for_average = learning_level_for_average
 
@@ -150,6 +150,29 @@ def _resolve_progress_scope(requested_scope, available_scopes):
     return next((s for s in available_scopes if s["scopeId"] == requested), None)
 
 
+def _bkt_progress_for_subject(student_id, subject_id):
+    """Return BKT mastery details for a subject, or None when no BKT rows exist.
+
+    Legacy attempts without per-question topic feedback produce no
+    ``student_topic_mastery`` rows; callers fall back to average/accuracy data.
+    """
+    if not subject_id or subject_id in ("", "personal", ALL_SCOPE_ID):
+        return None
+    mastery = get_subject_mastery(student_id, subject_id)
+    if not mastery or not mastery.get("topicCount"):
+        return None
+    return {
+        "masteryPct": mastery["masteryPct"],
+        "level": mastery["level"],
+        "topicCount": mastery["topicCount"],
+        "chapterCount": mastery["chapterCount"],
+        "attemptCount": mastery["attemptCount"],
+        "lastUpdatedAt": mastery["lastUpdatedAt"],
+        "topics": mastery["topics"],
+        "chapters": mastery["chapters"],
+    }
+
+
 def get_student_progress(student_id):
     """Aggregated student progress, shaped like src/types.ts StudentProgress."""
     current_user = getattr(request, "current_user", None) or {}
@@ -254,11 +277,20 @@ def get_student_progress(student_id):
 
         latest_summary = summarize_latest_attempts(attempts)
         average_score = latest_summary["averageScore"]
-        # One level only when viewing a single scope; "All subjects" should not
-        # fabricate a blended level across unrelated subjects.
-        learning_level = (
-            None if scope["scopeType"] == "all" else latest_summary["learningLevel"]
+        bkt_mastery = (
+            _bkt_progress_for_subject(student_id, scope.get("subjectId"))
+            if scope["scopeType"] == "subject"
+            else None
         )
+        # BKT mastery drives the adaptive level when traced rows exist; fall
+        # back to the legacy latest-attempt average otherwise. "All subjects"
+        # never synthesizes one blended level across unrelated subjects.
+        if scope["scopeType"] == "all":
+            learning_level = None
+        elif bkt_mastery:
+            learning_level = bkt_mastery["level"]
+        else:
+            learning_level = latest_summary["learningLevel"]
 
         level_basis = None
         if scope["scopeType"] != "all":
@@ -288,9 +320,16 @@ def get_student_progress(student_id):
             for scope_id, scope_attempts in scope_attempts_by_id.items()
         }
 
+        scope_bkt = {
+            s["scopeId"]: _bkt_progress_for_subject(student_id, s.get("subjectId"))
+            for s in available_scopes
+            if s["scopeType"] == "subject"
+        }
+
         def _scope_summary_from_cached(scope, summary):
             scope_attempts = scope_attempts_by_id[scope["scopeId"]]
             last = scope_attempts[0].submitted_at if scope_attempts else None
+            bkt = scope_bkt.get(scope["scopeId"])
             return {
                 "scopeId": scope["scopeId"],
                 "scopeType": scope["scopeType"],
@@ -299,7 +338,9 @@ def get_student_progress(student_id):
                 "subjectCode": scope.get("subjectCode"),
                 "totalQuizzes": quiz_counts.get(scope["subjectId"] or "", 0),
                 "averageScore": summary["averageScore"],
-                "learningLevel": summary["learningLevel"],
+                "learningLevel": bkt["level"] if bkt else summary["learningLevel"],
+                "subjectMasteryScore": bkt["masteryPct"] if bkt else None,
+                "subjectLevel": bkt["level"] if bkt else None,
                 "quizzesTaken": summary["quizCount"],
                 "attemptCount": len(scope_attempts),
                 "lastAttemptAt": str(last) if last else None,
@@ -325,6 +366,9 @@ def get_student_progress(student_id):
             "totalQuizzesTaken": latest_summary["quizCount"],
             "averageScore": average_score,
             "learningLevel": learning_level,
+            "subjectMasteryScore": bkt_mastery["masteryPct"] if bkt_mastery else None,
+            "subjectLevel": bkt_mastery["level"] if bkt_mastery else None,
+            "bktMastery": bkt_mastery,
             "totalPersonalMaterialsUploaded": MaterialModel.query.filter(
                 MaterialModel.uploader_role == "student",
                 MaterialModel.subject_id.is_(None),

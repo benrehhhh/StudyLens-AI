@@ -1,12 +1,22 @@
-import type { LearningLevel, StudentProgress } from "../../types";
+import type { LearningLevel, LevelBasis, StudentProgress } from "../../types";
 
 export const PASSING_MARK = 70;
 
+/** BKT subject-mastery thresholds (match backend knowledge_trace_service). */
 export const LEARNING_LEVELS = [
+  { name: "Beginner", threshold: 0 },
+  { name: "Intermediate", threshold: 50 },
+  { name: "Advanced", threshold: 70 },
+] as const satisfies ReadonlyArray<{ name: LearningLevel; threshold: number }>;
+
+/** Legacy average-score thresholds used when no BKT mastery rows exist. */
+export const AVERAGE_LEVELS = [
   { name: "Beginner", threshold: 0 },
   { name: "Intermediate", threshold: 60 },
   { name: "Advanced", threshold: 80 },
 ] as const satisfies ReadonlyArray<{ name: LearningLevel; threshold: number }>;
+
+export type LevelSource = "bkt" | "average";
 
 export interface AdaptiveDifficultyCounts {
   easy: number;
@@ -21,12 +31,16 @@ export interface AdaptiveLevelState {
   level: LearningLevel | null;
   levelIndex: number | null;
   averageScore: number;
+  masteryScore: number | null;
+  meterScore: number;
+  levelSource: LevelSource;
   hasAttempts: boolean;
   nextLevel: LearningLevel | null;
   nextThreshold: number | null;
   pointsToNext: number | null;
   nextMilestoneText: string;
   difficulty: AdaptiveDifficultyCounts;
+  levelBasis: LevelBasis | null;
 }
 
 export function clampScore(value: number): number {
@@ -38,6 +52,13 @@ export function levelForAverage(averageScore: number): LearningLevel {
   const score = clampScore(averageScore);
   if (score >= 80) return "Advanced";
   if (score >= 60) return "Intermediate";
+  return "Beginner";
+}
+
+export function levelForMastery(masteryPct: number): LearningLevel {
+  const score = clampScore(masteryPct);
+  if (score >= 70) return "Advanced";
+  if (score >= 50) return "Intermediate";
   return "Beginner";
 }
 
@@ -56,22 +77,36 @@ export function getAdaptiveLevelState(
   const totalQuizzes = Number(progress?.totalQuizzesTaken ?? 0);
   const hasAttempts =
     totalQuizzes > 0 || (progress?.recentQuizAttempts?.length ?? 0) > 0;
+
+  const bkt = progress?.bktMastery ?? null;
+  const hasBkt = Boolean(bkt && Number(bkt.topicCount ?? 0) > 0);
+  const bktLevel =
+    normalizeLevel(progress?.subjectLevel) ?? normalizeLevel(bkt?.level);
+  const masteryScore = hasBkt
+    ? Math.round(clampScore(Number(bkt?.masteryPct ?? 0)) * 10) / 10
+    : null;
+  const levelSource: LevelSource = hasBkt && bktLevel ? "bkt" : "average";
   const level =
-    normalizeLevel(progress?.learningLevel) ?? levelForAverage(averageScore);
+    levelSource === "bkt"
+      ? (bktLevel as LearningLevel)
+      : (normalizeLevel(progress?.learningLevel) ?? levelForAverage(averageScore));
+
   const isMultiSubjectScope = progress?.scope?.scopeType === "all";
-  const resolvedLevel =
-    hasAttempts && !isMultiSubjectScope ? level : null;
+  const resolvedLevel = hasAttempts && !isMultiSubjectScope ? level : null;
+  const levelTable = levelSource === "bkt" ? LEARNING_LEVELS : AVERAGE_LEVELS;
   const levelIndex =
     resolvedLevel === null
       ? null
-      : LEARNING_LEVELS.findIndex((entry) => entry.name === resolvedLevel);
-  const nextEntry = levelIndex === null ? null : LEARNING_LEVELS[levelIndex + 1];
+      : levelTable.findIndex((entry) => entry.name === resolvedLevel);
+  const nextEntry = levelIndex === null ? null : levelTable[levelIndex + 1];
   const nextLevel = nextEntry?.name ?? null;
   const nextThreshold = nextEntry?.threshold ?? null;
+  const meterScore =
+    levelSource === "bkt" ? clampScore(masteryScore ?? 0) : averageScore;
   const pointsToNext =
     nextThreshold === null || levelIndex === null
       ? null
-      : Math.max(0, Math.ceil(nextThreshold - averageScore));
+      : Math.max(0, Math.ceil(nextThreshold - meterScore));
 
   let nextMilestoneText: string;
   if (!hasAttempts) {
@@ -80,43 +115,72 @@ export function getAdaptiveLevelState(
     nextMilestoneText = "Select a subject above to see its adaptive level.";
   } else if (nextEntry && nextThreshold !== null) {
     const pointLabel = `${pointsToNext} point${pointsToNext === 1 ? "" : "s"}`;
-    nextMilestoneText =
-      pointsToNext > 0
-        ? `Reach ${nextThreshold}% to move up to ${nextEntry.name} — ${pointLabel} to go.`
-        : `Keep your average at ${nextThreshold}% or higher to move up to ${nextEntry.name}.`;
+    if (levelSource === "bkt") {
+      nextMilestoneText =
+        pointsToNext > 0
+          ? `Reach ${nextThreshold}% mastery to move up to ${nextEntry.name} — ${pointLabel} to go.`
+          : `Keep your mastery at ${nextThreshold}% or higher to move up to ${nextEntry.name}.`;
+    } else {
+      nextMilestoneText =
+        pointsToNext > 0
+          ? `Reach ${nextThreshold}% to move up to ${nextEntry.name} — ${pointLabel} to go.`
+          : `Keep your average at ${nextThreshold}% or higher to move up to ${nextEntry.name}.`;
+    }
   } else {
     nextMilestoneText =
-      "Stay at 80%+ to keep Advanced, and review any topic below 70%.";
+      levelSource === "bkt"
+        ? "Stay at 70%+ mastery to keep Advanced, and review any topic below 70%."
+        : "Stay at 80%+ to keep Advanced, and review any topic below 70%.";
   }
 
-  const performances = progress?.topicPerformances ?? [];
   const difficulty: AdaptiveDifficultyCounts = {
     easy: 0,
     medium: 0,
     hard: 0,
-    trackedTopics: performances.length,
+    trackedTopics: 0,
     strongTopics: 0,
     needsReview: 0,
   };
 
-  for (const perf of performances) {
-    const accuracy = clampScore(Number(perf.accuracyPercentage ?? 0));
-    if (accuracy < 50) difficulty.easy += 1;
-    else if (accuracy < 75) difficulty.medium += 1;
-    else difficulty.hard += 1;
-    if (accuracy >= PASSING_MARK) difficulty.strongTopics += 1;
-    else difficulty.needsReview += 1;
+  const bktTopics = bkt?.topics ?? [];
+  if (levelSource === "bkt" && bktTopics.length > 0) {
+    difficulty.trackedTopics = bktTopics.length;
+    for (const topic of bktTopics) {
+      const mastery = clampScore(
+        Number(topic.masteryPct ?? Number(topic.pKnown ?? 0) * 100)
+      );
+      if (mastery < 40) difficulty.easy += 1;
+      else if (mastery < 70) difficulty.medium += 1;
+      else difficulty.hard += 1;
+      if (mastery >= PASSING_MARK) difficulty.strongTopics += 1;
+      else difficulty.needsReview += 1;
+    }
+  } else {
+    const performances = progress?.topicPerformances ?? [];
+    difficulty.trackedTopics = performances.length;
+    for (const perf of performances) {
+      const accuracy = clampScore(Number(perf.accuracyPercentage ?? 0));
+      if (accuracy < 50) difficulty.easy += 1;
+      else if (accuracy < 75) difficulty.medium += 1;
+      else difficulty.hard += 1;
+      if (accuracy >= PASSING_MARK) difficulty.strongTopics += 1;
+      else difficulty.needsReview += 1;
+    }
   }
 
   return {
     level: resolvedLevel,
     levelIndex,
     averageScore,
+    masteryScore,
+    meterScore,
+    levelSource,
     hasAttempts,
     nextLevel,
     nextThreshold,
     pointsToNext,
     nextMilestoneText,
     difficulty,
+    levelBasis: progress?.levelBasis ?? null,
   };
 }
