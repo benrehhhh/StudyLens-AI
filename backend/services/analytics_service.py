@@ -34,6 +34,24 @@ def learning_level_for_average(average_score):
     return "Beginner"
 
 
+def learning_level_for_mastery(mastery_pct):
+    """Map BKT subject-mastery percentage to an adaptive level scale.
+
+    Mastery (0-100) is more meaningful than a raw quiz average: a student who
+    consistently scores 60% on hard, application-level questions may be more
+    advanced than one who scores 90% on easy recall items.
+    """
+    try:
+        score = float(mastery_pct or 0)
+    except (TypeError, ValueError):
+        score = 0.0
+    if score >= 70:
+        return "Advanced"
+    if score >= 50:
+        return "Intermediate"
+    return "Beginner"
+
+
 def classify_topic(entry, mastery=None, min_sample=None):
     """Return ``insufficient`` | ``strong`` | ``weak`` for a topic stat entry."""
     mastery = MASTERY_THRESHOLD if mastery is None else mastery

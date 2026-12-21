@@ -59,6 +59,10 @@ export function useAIStudyAssistant({
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(initialWs.uploadedFileName || null);
   const [isUploadingFile, setIsUploadingFile] = useState<boolean>(false);
   const [uploadSuccessMsg, setUploadSuccessMsg] = useState<string | null>(hasCachedSource && initialWs.uploadedFileName ? `Restored extracted text from "${initialWs.uploadedFileName}".` : null);
+  const [ocrConfidence, setOcrConfidence] = useState<number | null>(null);
+  const [recognitionMethod, setRecognitionMethod] = useState<string | null>(null);
+  const [handwritingDetected, setHandwritingDetected] = useState<boolean>(false);
+  const [needsReview, setNeedsReview] = useState<boolean>(false);
 
   const [flashcardCount, setFlashcardCount] = useState<string>(initialWs.flashcardCount || "5");
   const [quizCounts, setQuizCounts] = useState<QuizCounts>({
@@ -104,6 +108,10 @@ export function useAIStudyAssistant({
       sourceText,
       selectedMaterialId,
       uploadedFileName: uploadedFileName || undefined,
+      ocrConfidence,
+      recognitionMethod,
+      handwritingDetected,
+      needsReview,
       quizCounts,
       flashcardCount,
       quizRevealAnswers,
@@ -124,6 +132,7 @@ export function useAIStudyAssistant({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     mode, prompt, sourceText, selectedMaterialId, uploadedFileName,
+    ocrConfidence, recognitionMethod, handwritingDetected, needsReview,
     quizCounts, flashcardCount, quizRevealAnswers,
     drafts, draftTitles, savedDrafts, generatedOutput, editTitle,
     offlineNotice, offlineReason, titleExists, currentUser?.id,
@@ -313,6 +322,10 @@ export function useAIStudyAssistant({
           return;
         }
         setSourceText(extractedText);
+        setOcrConfidence((data as { ocrConfidence?: number }).ocrConfidence ?? null);
+        setRecognitionMethod((data as { recognitionMethod?: string }).recognitionMethod ?? null);
+        setHandwritingDetected(Boolean((data as { handwritingDetected?: boolean }).handwritingDetected));
+        setNeedsReview(Boolean((data as { needsReview?: boolean }).needsReview));
         setUploadSuccessMsg(`Extracted text from "${file.name}" — ready to generate. Nothing was saved to your materials.`);
       } else {
         const errDetail = String(data?.error || "Upload failed. Please check the server connection and try again.");
@@ -616,6 +629,10 @@ export function useAIStudyAssistant({
     setMode("quiz");
     setUploadedFile(null);
     setUploadedFileName(null);
+    setOcrConfidence(null);
+    setRecognitionMethod(null);
+    setHandwritingDetected(false);
+    setNeedsReview(false);
     setFlashcardCount("5");
     setQuizCounts({ ...EMPTY_QUIZ_COUNTS });
     setGeneratedOutput(null);
@@ -717,6 +734,10 @@ export function useAIStudyAssistant({
     isUploadingFile,
     uploadSuccessMsg,
     setUploadSuccessMsg,
+    ocrConfidence,
+    recognitionMethod,
+    handwritingDetected,
+    needsReview,
     flashcardCount,
     setFlashcardCount,
     quizCounts,

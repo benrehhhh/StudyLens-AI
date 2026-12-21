@@ -29,8 +29,10 @@ from services.analytics_service import (
     _rollup_topic_performance,
     _attempt_quiz_ids,
     learning_level_for_average,
+    learning_level_for_mastery,
     summarize_latest_attempts,
 )
+from services.knowledge_trace_service import get_topic_mastery
 
 _learning_level_for_average = learning_level_for_average
 
@@ -431,7 +433,28 @@ def get_student_recommendations(student_id):
     def accuracy_for(topic_key):
         return grouped.get(topic_key, {}).get("accuracyPercentage")
 
-    def difficulty_for(acc):
+    # BKT topic mastery (0-1) per normalized topic name, used to drive
+    # difficulty and recommendations instead of raw one-shot accuracy.
+    _scope_subject_id = scope.get("subjectId") if isinstance(scope, dict) else None
+    if _scope_subject_id and _scope_subject_id not in ("", "personal", "all"):
+        _topic_mastery_rows = get_topic_mastery(student_id, _scope_subject_id)
+    else:
+        _topic_mastery_rows = []
+    _topic_mastery_by_key = {
+        normalize_topic_key(t["topicName"]): t["pKnown"] for t in _topic_mastery_rows
+    }
+
+    def mastery_for(topic_key):
+        return _topic_mastery_by_key.get(topic_key)
+
+    def difficulty_for(acc=None, p_known=None):
+        # Prefer BKT mastery when available; fall back to accuracy percentage.
+        if p_known is not None:
+            if p_known < 0.40:
+                return "easy"
+            if p_known < 0.70:
+                return "medium"
+            return "hard"
         if acc is None or acc < 50:
             return "easy"
         if acc < 75:
@@ -452,7 +475,9 @@ def get_student_recommendations(student_id):
     for idx, topic_key in enumerate(weak_keys, start=1):
         topic = grouped[topic_key]["topic"] if topic_key in grouped else deduped_stored[topic_key]
         acc = accuracy_for(topic_key)
-        diff = difficulty_for(acc)
+        p_known = mastery_for(topic_key)
+        diff = difficulty_for(acc=acc, p_known=p_known)
+        mastery_pct = round((p_known or 0.0) * 100, 1) if p_known is not None else None
         content = _first_match_for_topic(
             topic,
             scope["subjectId"] if scope["scopeType"] == "subject" else None,
@@ -465,10 +490,11 @@ def get_student_recommendations(student_id):
             "weakTopic": topic,
             "recommendationType": "quiz",
             "title": f"Adaptive Study Plan: {topic}",
-            "description": f"You scored {acc if acc is not None else 'low'}% on {topic}. Review the material, reinforce with flashcards and the AI reviewer, then retake a targeted {diff} quiz.",
+            "description": f"Traced mastery {mastery_pct if mastery_pct is not None else 'low'}% on {topic}. Review the material, reinforce with flashcards and the AI reviewer, then retake a targeted {diff} quiz.",
             "targetId": quiz_target,
             "difficultyTarget": diff,
             "accuracyPercentage": acc,
+            "masteryPct": mastery_pct,
             "createdAt": now,
             "steps": steps,
         })

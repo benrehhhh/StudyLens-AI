@@ -2,6 +2,7 @@
 
 import datetime
 import io
+import json
 import mimetypes
 import os
 import re
@@ -22,8 +23,9 @@ from config import (
 from db import session as db_session
 from db.session import _commit_or_warn
 from extensions import db
+from groq_service import IMAGE_EXTENSIONS
 from lib.auth import resolve_material_viewer
-from lib.files import _clean_extracted_text, _delete_local_upload, _extract_text_from_file
+from lib.files import _clean_extracted_text, _delete_local_upload, _extract_image_with_provenance, _extract_text_from_file
 from lib.material_view_token import (
     VIEW_TOKEN_TTL_SECONDS,
     issue_material_view_token,
@@ -464,7 +466,12 @@ def view_material_file(material_id):
 def extract_material_text():
     """Parses an attached file and returns its extracted text WITHOUT persisting
     anything. Used by the AI Study Assistant so attachments are generation-only
-    inputs and never leak into anyone's Learning Materials library."""
+    inputs and never leak into anyone's Learning Materials library.
+
+    For images, returns OCR provenance (confidence, method, handwriting flag,
+    needsReview) so the frontend can warn about blurry/handwritten uploads and
+    offer a text-review step before generation.
+    """
     file = request.files.get("file")
     text_input = (request.form.get("textInput") or "").strip()
     if not file and not text_input:
@@ -473,18 +480,37 @@ def extract_material_text():
     if rate_err:
         return rate_err
     extracted = ""
+    ocr_confidence = None
+    recognition_method = None
+    handwriting_detected = False
+    needs_review = False
     if file:
         filename = file.filename or "note.txt"
         ext = os.path.splitext(filename)[1].replace(".", "").lower() or "txt"
         if ext == "doc":
             ext = "docx"
         try:
-            extracted = _extract_text_from_file(file.read(), ext)
+            if f".{ext}" in IMAGE_EXTENSIONS:
+                prov = _extract_image_with_provenance(file.read(), ext)
+                extracted = prov["text"] or ""
+                ocr_confidence = prov["confidence"]
+                recognition_method = prov["method"]
+                handwriting_detected = bool(prov["handwriting"])
+                needs_review = bool(prov["needs_review"])
+            else:
+                extracted = _extract_text_from_file(file.read(), ext) or ""
         except Exception:
             extracted = ""
     if not extracted and text_input:
         extracted = _clean_extracted_text(text_input)
-    return jsonify({"text": extracted or "", "fileName": (file.filename if file else None)}), 200
+    return jsonify({
+        "text": extracted or "",
+        "fileName": (file.filename if file else None),
+        "ocrConfidence": ocr_confidence,
+        "recognitionMethod": recognition_method,
+        "handwritingDetected": handwriting_detected,
+        "needsReview": needs_review,
+    }), 200
 
 
 def upload_material():
@@ -549,8 +575,26 @@ def upload_material():
     file_size = f"{len(file_bytes)//1024} KB" if file_bytes else "—"
 
     # Extract the full text transiently for chapter slicing, but store only a
-    # small preview so the TEXT column stays within limits.
-    full_text = _extract_text_from_file(file_bytes, file_ext, max_chars=MAX_OUTLINE_TEXT_CHARS) if file_bytes else ""
+    # small preview so the TEXT column stays within limits. Images run the
+    # preprocessing + parallel vision/OCR pipeline so blurry/handwritten
+    # uploads surface a confidence score and handwriting flag.
+    ocr_confidence = None
+    recognition_method = None
+    handwriting_detected = False
+    preprocessing_applied = []
+    raw_extracted_text = None
+    full_text = ""
+    if file_bytes:
+        if f".{file_ext}" in IMAGE_EXTENSIONS:
+            prov = _extract_image_with_provenance(file_bytes, file_ext, max_chars=MAX_OUTLINE_TEXT_CHARS)
+            full_text = prov["text"] or ""
+            ocr_confidence = prov["confidence"]
+            recognition_method = prov["method"]
+            handwriting_detected = bool(prov["handwriting"])
+            preprocessing_applied = prov["preprocessing"] or []
+            raw_extracted_text = prov["raw_text"]
+        else:
+            full_text = _extract_text_from_file(file_bytes, file_ext, max_chars=MAX_OUTLINE_TEXT_CHARS) or ""
     if not full_text:
         full_text = _clean_extracted_text(text_input, max_chars=MAX_OUTLINE_TEXT_CHARS)
     if not full_text:
@@ -567,6 +611,11 @@ def upload_material():
         file_type=file_ext,
         file_size=file_size,
         extracted_text=extracted_text,
+        ocr_confidence=ocr_confidence,
+        recognition_method=recognition_method,
+        handwriting_detected=handwriting_detected,
+        preprocessing_applied=json.dumps(preprocessing_applied) if preprocessing_applied else None,
+        raw_extracted_text=raw_extracted_text,
         uploaded_at=datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
         material_type=material_type,
         uploaded_by=uploaded_by,

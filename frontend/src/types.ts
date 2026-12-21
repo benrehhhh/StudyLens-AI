@@ -44,6 +44,12 @@ export interface LearningMaterial {
   fileUrl?: string;
   fileSize?: string;
   extractedText: string;
+  /** OCR / image-text-extraction provenance (image uploads only). */
+  ocrConfidence?: number | null;
+  recognitionMethod?: string | null;
+  handwritingDetected?: boolean;
+  preprocessingApplied?: string[];
+  rawExtractedText?: string | null;
   uploadedBy: string;
   uploaderRole: UserRole;
   uploaderId?: string;

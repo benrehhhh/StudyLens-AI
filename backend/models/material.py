@@ -1,3 +1,5 @@
+import json
+
 from extensions import db
 from models.subject import SubjectModel
 from models.user import UserModel
@@ -21,6 +23,13 @@ class MaterialModel(db.Model):
     # Topic-taxonomy build state for this material: none | ready | failed.
     outline_status = db.Column(db.String(20), nullable=False, default="none")
     outline_summary = db.Column(db.Text, nullable=True)
+    # OCR / image-text-extraction provenance (populated for image uploads so the
+    # UI can warn about blurry/handwritten content and offer a review step).
+    ocr_confidence = db.Column(db.Float, nullable=True)
+    recognition_method = db.Column(db.String(32), nullable=True)
+    handwriting_detected = db.Column(db.Boolean, nullable=False, default=False)
+    preprocessing_applied = db.Column(db.Text, nullable=True)
+    raw_extracted_text = db.Column(db.Text, nullable=True)
 
     subject = db.relationship("SubjectModel", foreign_keys=[subject_id])
     teacher = db.relationship("UserModel", foreign_keys=[teacher_id])
@@ -60,6 +69,11 @@ class MaterialModel(db.Model):
             "fileUrl": self.file_url,
             "fileSize": self.file_size,
             "extractedText": self.extracted_text,
+            "ocrConfidence": self.ocr_confidence,
+            "recognitionMethod": self.recognition_method,
+            "handwritingDetected": bool(self.handwriting_detected),
+            "preprocessingApplied": json.loads(self.preprocessing_applied) if self.preprocessing_applied else [],
+            "rawExtractedText": self.raw_extracted_text,
             "uploadedBy": self.uploaded_by,
             "uploaderRole": self.uploader_role,
             "uploaderId": self.teacher_id,

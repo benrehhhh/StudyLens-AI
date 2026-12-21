@@ -38,6 +38,10 @@ export function AiInputsPanel({ assistant }: { assistant: AIStudyAssistantContro
     isUploadingFile,
     uploadSuccessMsg,
     setUploadSuccessMsg,
+    ocrConfidence,
+    recognitionMethod,
+    handwritingDetected,
+    needsReview,
     flashcardCount,
     setFlashcardCount,
     quizCounts,
@@ -157,10 +161,25 @@ export function AiInputsPanel({ assistant }: { assistant: AIStudyAssistantContro
           </div>
         )}
 
+        {!isUploadingFile && needsReview && (
+          <div className="rounded-xl border border-orange-500/50 bg-orange-500/10 p-3 text-orange-700 dark:text-orange-300 text-[11px] font-semibold flex items-start space-x-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">
+                Blurry or handwritten content detected — please review the extracted text
+              </p>
+              <p className="text-[10px] mt-0.5">
+                Recognition confidence:{(ocrConfidence != null ? ` ${(ocrConfidence * 100).toFixed(0)}%` : " n/a")}
+                {handwritingDetected ? " · Handwriting likely" : ""}{recognitionMethod ? ` · Method: ${recognitionMethod}` : ""}
+              </p>
+            </div>
+          </div>
+        )}
+
         {sourceText && !isUploadingFile && (
-          <details className="rounded-xl border border-border bg-muted/20 p-2.5">
+          <details className={`rounded-xl border border-border bg-muted/20 p-2.5 ${needsReview ? "border-orange-500/40 bg-orange-500/5" : ""}`} open={needsReview}>
             <summary className="cursor-pointer text-[11px] font-bold text-foreground">
-              Review extracted text ({sourceText.length.toLocaleString()} characters)
+              {needsReview ? "⚠ Review extracted text before generating" : "Review extracted text"} ({sourceText.length.toLocaleString()} characters)
             </summary>
             <p className="text-[10px] text-muted-foreground mt-1">
               Check the OCR/vision reading before generating. Edit anything the file got
@@ -169,7 +188,7 @@ export function AiInputsPanel({ assistant }: { assistant: AIStudyAssistantContro
             <textarea
               value={sourceText}
               onChange={(e) => setSourceText(e.target.value)}
-              rows={5}
+              rows={needsReview ? 8 : 5}
               className="mt-1.5 w-full p-2 border border-border bg-card rounded-lg text-[11px] text-foreground focus:outline-none focus:ring-2 focus:ring-primary resize-y"
             />
           </details>

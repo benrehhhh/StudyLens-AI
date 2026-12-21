@@ -31,6 +31,7 @@ from models.progress import StudentProgressModel
 from services.log_service import log_action
 from services.notification_service import _fan_out_quiz_notification
 from services.analytics_service import summarize_latest_attempts
+from services.knowledge_trace_service import trace_attempt, get_subject_mastery
 from pdf.quiz import _build_quiz_pdf
 
 def get_quizzes():
@@ -943,6 +944,12 @@ def submit_quiz_attempt(quiz_id):
         db.session.add(attempt)
         _commit_or_warn("quiz attempt")
 
+        # Trace BKT mastery for this attempt (idempotent replay of attempt history).
+        try:
+            trace_attempt(attempt)
+        except Exception as e:
+            print(f"[KnowledgeTrace] trace_attempt failed: {e}")
+
         log_action(student_id, student_name, "student", "QUIZ_SUBMIT",
                    f"Submitted '{quiz.title}' — {score}/{max_score} ({percentage}%)")
 
@@ -989,6 +996,12 @@ def submit_quiz_attempt(quiz_id):
                 average_score = latest_summary["averageScore"]
                 learning_level = latest_summary["learningLevel"] or "Beginner"
 
+                # BKT-derived subject mastery (topic -> chapter -> subject rollup).
+                subject_mastery = get_subject_mastery(student_id, subject_id)
+                subject_mastery_score = subject_mastery.get("masteryPct", 0.0)
+                subject_level = subject_mastery.get("level", "Beginner")
+                chapter_mastery_json = json.dumps(subject_mastery.get("chapters", []))
+
                 progress_id = generate_id("prog")
                 # Upsert by (student, subject). Generating a fresh id and looking
                 # it up always missed, inserting a duplicate row on every submit.
@@ -1004,6 +1017,10 @@ def submit_quiz_attempt(quiz_id):
                 prog.completion_percentage = completion_percentage
                 prog.average_score = average_score
                 prog.learning_level = learning_level
+                prog.subject_mastery_score = subject_mastery_score
+                prog.subject_level = subject_level
+                prog.chapter_mastery_json = chapter_mastery_json
+                prog.mastery_updated_at = now_str
                 prog.updated_at = now_str
                 prog.last_activity = now_str
                 db.session.add(prog)
