@@ -16,6 +16,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { authFetch } from "../../utils/authFetch";
 import { CardDetailModal, WeakTopicsDetail, AttemptsDetail, AveragePerformanceDetail } from "../../components/CardDetailModal";
+import { StudentLearningImpactCard } from "../../components/StudentLearningImpactCard";
 import type { StudentProgress, Recommendation, RecommendationStep, LearningLevel } from "../../types";
 import { ChartGradientDefs } from "../../utils/chartTheme";
 import { chartTooltipProps, BRAND_BAR_FILL } from "../../utils/chartThemeConstants";
@@ -649,6 +650,12 @@ setExportingPDF(false);
                       );
                     })}
                   </div>
+                </div>
+              )}
+
+              {progress?.learningImpact && (
+                <div className="lg:col-span-12">
+                  <StudentLearningImpactCard impact={progress.learningImpact} scopeLabel={scopeLabel} />
                 </div>
               )}
             </div>

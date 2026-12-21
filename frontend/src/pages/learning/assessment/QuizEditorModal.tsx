@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { authFetch } from "../../../utils/authFetch";
 import { useToast } from "../../../context/ToastContext";
-import type { AssessmentPhase, GroupTag, Quiz, QuizQuestion, Subject, User } from "../../../types";
+import type { AssessmentPhase, Quiz, QuizQuestion, Subject, User } from "../../../types";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { EditQuizModal } from "./EditQuizModal";
 import {
@@ -49,9 +49,10 @@ export function QuizEditorModal({
   );
   const [editQuestionsPerPage, setEditQuestionsPerPage] = useState<number>(quiz.questionsPerPage || DEFAULT_QUESTIONS_PER_PAGE);
   const [editAssessmentPhase, setEditAssessmentPhase] = useState<AssessmentPhase>(
-    quiz.assessmentPhase || "practice"
+    quiz.assessmentPhase === "pre_test" || quiz.assessmentPhase === "post_test"
+      ? quiz.assessmentPhase
+      : "practice"
   );
-  const [editGroupTag, setEditGroupTag] = useState<GroupTag | "">(quiz.groupTag || "");
   const [editQuestions, setEditQuestions] = useState<QuizQuestion[]>(
     (quiz.questions || []).map(normalizeQuestionForEdit)
   );
@@ -147,7 +148,6 @@ export function QuizEditorModal({
           layoutMode: editLayoutMode,
           questionsPerPage: editLayoutMode === "paged" ? editQuestionsPerPage : DEFAULT_QUESTIONS_PER_PAGE,
           assessmentPhase: editAssessmentPhase,
-          groupTag: editGroupTag,
           deadline: editDeadline ? new Date(editDeadline).toISOString() : null,
           questions: editQuestions,
         }),
@@ -204,8 +204,6 @@ export function QuizEditorModal({
         setEditQuestionsPerPage={setEditQuestionsPerPage}
         editAssessmentPhase={editAssessmentPhase}
         setEditAssessmentPhase={setEditAssessmentPhase}
-        editGroupTag={editGroupTag}
-        setEditGroupTag={setEditGroupTag}
         editQuestions={editQuestions}
         setEditQuestions={setEditQuestions}
         editQuestionListRef={editQuestionListRef}

@@ -9,6 +9,8 @@ export interface AttemptDetail {
   score?: number;
   maxScore?: number;
   completedAt?: string;
+  previousPercentage?: number | null;
+  delta?: number | null;
 }
 
 // Clickable row inside a card drill-down: sends the user to the matching
@@ -361,6 +363,18 @@ export const AttemptsDetail: React.FC<{
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {typeof att.delta === "number" && (
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border tabular-nums ${
+                  att.delta >= 0
+                    ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/30"
+                    : "text-rose-600 dark:text-rose-400 bg-rose-500/10 border-rose-500/30"
+                }`}
+              >
+                {att.delta >= 0 ? "+" : ""}
+                {att.delta} pts vs prev
+              </span>
+            )}
             <span className="text-sm font-black tabular-nums text-foreground">
               {Math.round(att.percentage)}%
             </span>

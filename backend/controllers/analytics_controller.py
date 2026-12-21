@@ -28,6 +28,7 @@ from services.analytics_service import (
     _latest_attempts_by_student_quiz,
     _rollup_topic_performance,
     _attempt_quiz_ids,
+    build_student_learning_impact,
     learning_level_for_average,
     learning_level_for_mastery,
     summarize_latest_attempts,
@@ -352,6 +353,37 @@ def get_student_progress(student_id):
             for s in available_scopes
         ]
 
+        attempts_by_quiz = {}
+        for att in all_attempts:
+            attempts_by_quiz.setdefault(att.quiz_id, []).append(att)
+        previous_by_attempt_id = {}
+        for quiz_attempts in attempts_by_quiz.values():
+            chronological = sorted(quiz_attempts, key=lambda a: a.submitted_at or "")
+            prev_pct = None
+            for att in chronological:
+                pct = round(float(att.percentage or 0), 1)
+                if prev_pct is not None:
+                    previous_by_attempt_id[att.attempt_id] = (
+                        prev_pct,
+                        round(pct - prev_pct, 1),
+                    )
+                prev_pct = pct
+
+        recent_attempts = []
+        for att in attempts[offset:offset + limit]:
+            item = att.to_dict()
+            previous = previous_by_attempt_id.get(att.attempt_id)
+            if previous is not None:
+                item["previousPercentage"] = previous[0]
+                item["delta"] = previous[1]
+            recent_attempts.append(item)
+
+        learning_impact = (
+            build_student_learning_impact(student_id, scope.get("subjectId"))
+            if scope["scopeType"] == "subject"
+            else None
+        )
+
         payload = {
             "studentId": student_id,
             "scope": {
@@ -383,7 +415,8 @@ def get_student_progress(student_id):
             "weakTopics": current_weak,
             "strongTopics": strong_current or list(dict.fromkeys(strong)),
             "masteredTopics": mastered,
-            "recentQuizAttempts": [a.to_dict() for a in attempts][offset:offset + limit],
+            "learningImpact": learning_impact,
+            "recentQuizAttempts": recent_attempts,
             "recentQuizAttemptsHasMore": offset + limit < len(attempts),
         }
         return jsonify(payload)

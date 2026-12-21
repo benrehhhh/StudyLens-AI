@@ -11,7 +11,6 @@ import type {
   QuizQualityLoadResult,
   Subject,
   AssessmentPhase,
-  GroupTag,
 } from "../../../types";
 import type { ReviewResult } from "./ReviewQuizModal";
 import {
@@ -101,7 +100,6 @@ export function useAssessmentPage() {
   const [editLayoutMode, setEditLayoutMode] = useState<"one" | "scroll" | "paged">("paged");
   const [editQuestionsPerPage, setEditQuestionsPerPage] = useState<number>(DEFAULT_QUESTIONS_PER_PAGE);
   const [editAssessmentPhase, setEditAssessmentPhase] = useState<AssessmentPhase>("practice");
-  const [editGroupTag, setEditGroupTag] = useState<GroupTag | "">("");
   const [editQuestions, setEditQuestions] = useState<QuizQuestion[]>([]);
 
   // Instructor review gate (AI-generated quizzes must be approved before publishing).
@@ -566,8 +564,11 @@ export function useAssessmentPage() {
     setEditDeadline(toLocalInputValue(quiz.deadline));
     setEditLayoutMode((quiz.layoutMode === "one" || quiz.layoutMode === "scroll" || quiz.layoutMode === "paged") ? quiz.layoutMode : "paged");
     setEditQuestionsPerPage(quiz.questionsPerPage || DEFAULT_QUESTIONS_PER_PAGE);
-    setEditAssessmentPhase(quiz.assessmentPhase || "practice");
-    setEditGroupTag(quiz.groupTag || "");
+    setEditAssessmentPhase(
+      quiz.assessmentPhase === "pre_test" || quiz.assessmentPhase === "post_test"
+        ? quiz.assessmentPhase
+        : "practice"
+    );
     setEditQuestions((quiz.questions || []).map(normalizeQuestionForEdit));
   };
 
@@ -607,7 +608,6 @@ export function useAssessmentPage() {
           questionsPerPage: editLayoutMode === "paged" ? editQuestionsPerPage : DEFAULT_QUESTIONS_PER_PAGE,
           deadline: editDeadline ? new Date(editDeadline).toISOString() : null,
           assessmentPhase: editAssessmentPhase,
-          groupTag: editGroupTag,
           questions: editQuestions,
         }),
       });
@@ -1072,8 +1072,6 @@ export function useAssessmentPage() {
     setEditQuestionsPerPage,
     editAssessmentPhase,
     setEditAssessmentPhase,
-    editGroupTag,
-    setEditGroupTag,
     reviewQuiz,
     reviewNotice,
     setReviewQuiz,

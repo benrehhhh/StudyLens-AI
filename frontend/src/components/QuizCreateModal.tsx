@@ -9,7 +9,6 @@ import type {
   DifficultyLevel,
   BloomsTaxonomy,
   AssessmentPhase,
-  GroupTag,
 } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DEFAULT_QUESTIONS_PER_PAGE, resolveOptionIndex, resolveTrueFalseIndex } from "../pages/learning/assessment/assessmentUtils";
@@ -129,9 +128,10 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
   const [questionsPerPage, setQuestionsPerPage] = useState(quizToEdit?.questionsPerPage || DEFAULT_QUESTIONS_PER_PAGE);
   const [deadline, setDeadline] = useState(toLocalInputValue(quizToEdit?.deadline));
   const [assessmentPhase, setAssessmentPhase] = useState<AssessmentPhase>(
-    quizToEdit?.assessmentPhase || "practice"
+    quizToEdit?.assessmentPhase === "pre_test" || quizToEdit?.assessmentPhase === "post_test"
+      ? quizToEdit.assessmentPhase
+      : "practice"
   );
-  const [groupTag, setGroupTag] = useState<GroupTag | "">(quizToEdit?.groupTag || "");
   const [draftQuestions, setDraftQuestions] = useState<CreateDraft[]>(
     (quizToEdit?.questions || []).map((q, i) => {
       let correctAnswer = "";
@@ -369,7 +369,6 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
         questionsPerPage: layoutMode === "paged" ? questionsPerPage : DEFAULT_QUESTIONS_PER_PAGE,
         deadline: deadline ? new Date(deadline).toISOString() : null,
         assessmentPhase: isPractice ? "practice" : assessmentPhase,
-        groupTag: isPractice ? "" : groupTag,
       };
 
       if (!isPractice) {
@@ -791,44 +790,23 @@ export function QuizCreateModal(props: QuizCreateModalProps) {
 
             {/* Row 3d: Learning-impact instrumentation (teacher/course quizzes only) */}
             {scope === "teacher" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-foreground mb-1 text-xs">Learning-Impact Phase</label>
-                  <select
-                    value={assessmentPhase}
-                    onChange={(e) => {
-                      setAssessmentPhase(e.target.value as AssessmentPhase);
-                      markDirty();
-                    }}
-                    className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                  >
-                    <option value="practice">Practice / Regular quiz</option>
-                    <option value="pre_test">Pre-test (baseline)</option>
-                    <option value="post_test">Post-test (after instruction)</option>
-                    <option value="retention">Retention (delayed follow-up)</option>
-                  </select>
-                  <p className="text-[11px] text-muted-foreground mt-1">
-                    Pre/post/retention quizzes feed the Learning Impact analytics.
-                  </p>
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground mb-1 text-xs">Class Group</label>
-                  <select
-                    value={groupTag}
-                    onChange={(e) => {
-                      setGroupTag(e.target.value as GroupTag | "");
-                      markDirty();
-                    }}
-                    className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                  >
-                    <option value="">— Untagged —</option>
-                    <option value="experimental">Experimental (with AI tool)</option>
-                    <option value="control">Control (baseline)</option>
-                  </select>
-                  <p className="text-[11px] text-muted-foreground mt-1">
-                    Tag which class received the AI intervention for an honest comparison.
-                  </p>
-                </div>
+              <div>
+                <label className="block font-bold text-foreground mb-1 text-xs">Learning-Impact Phase</label>
+                <select
+                  value={assessmentPhase}
+                  onChange={(e) => {
+                    setAssessmentPhase(e.target.value as AssessmentPhase);
+                    markDirty();
+                  }}
+                  className="w-full p-2.5 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                >
+                  <option value="practice">Practice / Regular quiz</option>
+                  <option value="pre_test">Pre-test (baseline)</option>
+                  <option value="post_test">Post-test (after instruction)</option>
+                </select>
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Pre/post quizzes feed the Learning Impact analytics.
+                </p>
               </div>
             )}
 

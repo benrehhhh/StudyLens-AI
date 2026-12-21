@@ -30,7 +30,7 @@ from models.subject import StudentSubjectModel, SubjectModel
 from models.progress import StudentProgressModel
 from services.log_service import log_action
 from services.notification_service import _fan_out_quiz_notification
-from services.analytics_service import summarize_latest_attempts
+from services.analytics_service import build_student_learning_impact, summarize_latest_attempts
 from services.knowledge_trace_service import trace_attempt, get_subject_mastery
 from pdf.quiz import _build_quiz_pdf
 
@@ -921,6 +921,21 @@ def submit_quiz_attempt(quiz_id):
         percentage = round((score / max_score) * 100, 1) if max_score else 0.0
         passed = percentage >= pass_percentage
 
+        previous_attempt = (
+            QuizAttemptModel.query
+            .filter_by(quiz_id=quiz_id, student_id=student_id)
+            .order_by(QuizAttemptModel.submitted_at.desc())
+            .first()
+        )
+        previous_percentage = (
+            round(float(previous_attempt.percentage or 0), 1)
+            if previous_attempt is not None
+            else None
+        )
+        previous_submitted_at = (
+            previous_attempt.submitted_at if previous_attempt is not None else None
+        )
+
         now_str = datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
         attempt = QuizAttemptModel(
             attempt_id=generate_id("att"),
@@ -966,6 +981,33 @@ def submit_quiz_attempt(quiz_id):
                     fb.pop("correctAnswer", None)
                     fb.pop("explanation", None)
                     fb.pop("options", None)
+
+        if previous_percentage is not None:
+            response_attempt["previousAttempt"] = {
+                "percentage": previous_percentage,
+                "submittedAt": previous_submitted_at or "",
+            }
+            response_attempt["delta"] = round(percentage - previous_percentage, 1)
+
+        if (
+            (quiz.assessment_phase or "practice") == "post_test"
+            and quiz.subject_id
+            and quiz.subject_id not in ("", "personal")
+        ):
+            try:
+                impact = build_student_learning_impact(student_id, quiz.subject_id)
+                if impact is not None:
+                    response_attempt["learningImpact"] = {
+                        "hasPre": impact["hasPre"],
+                        "preScore": impact["preScore"],
+                        "postScore": impact["postScore"],
+                        "gain": impact["gain"],
+                        "normalizedGain": impact["normalizedGain"],
+                        "preQuizTitle": impact["preQuizTitle"],
+                        "postQuizTitle": impact["postQuizTitle"],
+                    }
+            except Exception as e:
+                print(f"[Quiz] Could not build learning impact for {quiz_id}: {e}")
 
         # --- Progress model upsert (student_progress table) ---
         # Only persist for real course subjects; skip subjectless/personal quizzes

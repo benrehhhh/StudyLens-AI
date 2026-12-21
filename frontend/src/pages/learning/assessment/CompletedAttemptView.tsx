@@ -1,4 +1,4 @@
-import { CheckCircle2, XCircle } from "lucide-react";
+import { CheckCircle2, TrendingUp, XCircle } from "lucide-react";
 import { motion } from "motion/react";
 import { CountUp } from "../../../components/ui/count-up";
 import type { Quiz, QuizAttempt, QuizFeedbackItem } from "../../../types";
@@ -82,6 +82,15 @@ export function CompletedAttemptView({ completedAttempt, activeQuiz, returnTo, o
     return [...ordered, ...extras];
   })();
 
+  const postTestImpact =
+    activeQuiz.assessmentPhase === "post_test" ? completedAttempt.learningImpact : undefined;
+  const previousAttempt = completedAttempt.previousAttempt;
+  const attemptDelta =
+    completedAttempt.delta ??
+    (previousAttempt
+      ? Math.round((completedAttempt.percentage - previousAttempt.percentage) * 10) / 10
+      : null);
+
   return (
     <div className="bg-card p-6 rounded-2xl border border-border shadow-xs space-y-6">
       <div className="relative text-center space-y-3 border-b border-border pb-5">
@@ -97,6 +106,80 @@ export function CompletedAttemptView({ completedAttempt, activeQuiz, returnTo, o
           Submitted on {new Date(completedAttempt.submittedAt).toLocaleString()}
 </p>
       </div>
+
+      {postTestImpact && (
+        <div
+          className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center gap-3 ${
+            postTestImpact.hasPre &&
+            postTestImpact.preScore !== null &&
+            postTestImpact.postScore !== null
+              ? "bg-primary/5 border-primary/30"
+              : "bg-muted/30 border-border"
+          }`}
+        >
+          <div className="p-2 rounded-xl bg-primary/10 text-primary shrink-0">
+            <TrendingUp className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-xs font-bold text-foreground">Learning Impact — Post-test</p>
+            {postTestImpact.hasPre &&
+            postTestImpact.preScore !== null &&
+            postTestImpact.postScore !== null ? (
+              <>
+                <p className="text-sm font-black text-foreground tabular-nums">
+                  Pre-test {postTestImpact.preScore}% → Post-test {postTestImpact.postScore}%
+                  <span
+                    className={`ml-2 ${
+                      (postTestImpact.gain ?? 0) >= 0
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-rose-600"
+                    }`}
+                  >
+                    {(postTestImpact.gain ?? 0) >= 0 ? "+" : ""}
+                    {postTestImpact.gain} pts
+                  </span>
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Normalized gain {Math.round((postTestImpact.normalizedGain ?? 0) * 100)}% of the possible
+                  improvement
+                  {postTestImpact.preQuizTitle ? ` · baseline: ${postTestImpact.preQuizTitle}` : ""}
+                </p>
+              </>
+            ) : (
+              <p className="text-[11px] text-muted-foreground">
+                No pre-test baseline was recorded for this subject yet, so growth can't be calculated.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {previousAttempt ? (
+        <div className="rounded-2xl border border-border bg-muted/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold text-foreground">Compared with your previous attempt</p>
+            <p className="text-[11px] text-muted-foreground">
+              {previousAttempt.submittedAt
+                ? new Date(previousAttempt.submittedAt).toLocaleString()
+                : "Earlier attempt"}{" "}
+              · {previousAttempt.percentage}%
+            </p>
+          </div>
+          <p
+            className={`text-sm font-black tabular-nums ${
+              (attemptDelta ?? 0) >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600"
+            }`}
+          >
+            {previousAttempt.percentage}% → {completedAttempt.percentage}% (
+            {(attemptDelta ?? 0) >= 0 ? "+" : ""}
+            {attemptDelta} pts)
+          </p>
+        </div>
+      ) : (
+        <p className="text-[11px] text-muted-foreground text-center">
+          First attempt on this quiz — retake it to track your progress.
+        </p>
+      )}
 
       <div className="space-y-4">
         <h3 className="text-sm font-bold text-foreground">Question Feedback & Explanations</h3>

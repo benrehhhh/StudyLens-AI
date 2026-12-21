@@ -371,6 +371,83 @@ def _build_pre_post_report(subject_id):
     }
 
 
+_STUDENT_IMPACT_PHASES = ("pre_test", "post_test")
+
+
+def build_student_learning_impact(student_id, subject_id):
+    """Learning-impact summary for one student in one subject.
+
+    Uses the student's latest pre-test and latest post-test attempt in the
+    subject, matching the teacher report's rule that a retake supersedes an
+    earlier attempt. Returns None when the subject has no pre/post quizzes.
+    """
+    if not student_id or not subject_id or subject_id == "personal":
+        return None
+    quizzes = QuizModel.query.filter_by(subject_id=subject_id).all()
+    phase_by_quiz = {
+        q.quiz_id: (q.assessment_phase or "practice")
+        for q in quizzes
+        if (q.assessment_phase or "practice") in _STUDENT_IMPACT_PHASES
+    }
+    if not phase_by_quiz:
+        return None
+    attempts = (
+        QuizAttemptModel.query
+        .filter(
+            QuizAttemptModel.student_id == student_id,
+            QuizAttemptModel.quiz_id.in_(list(phase_by_quiz.keys())),
+        )
+        .order_by(QuizAttemptModel.submitted_at.desc())
+        .all()
+    )
+    latest = {}
+    for attempt in attempts:
+        phase = phase_by_quiz.get(attempt.quiz_id)
+        if phase and phase not in latest:
+            latest[phase] = attempt
+
+    pre = latest.get("pre_test")
+    post = latest.get("post_test")
+    pre_pct = _round_pct(pre.percentage) if pre else None
+    post_pct = _round_pct(post.percentage) if post else None
+    has_both = pre_pct is not None and post_pct is not None
+    gain = _round_pct(post_pct - pre_pct) if has_both else None
+    normalized_gain = _normalized_gain(pre_pct, post_pct) if has_both else None
+
+    pre_topic_accuracy = _aggregate_topic_performance([pre]) if pre else {}
+    post_topic_accuracy = _aggregate_topic_performance([post]) if post else {}
+    topics = sorted(set(pre_topic_accuracy) | set(post_topic_accuracy))
+    per_topic = []
+    for topic in topics:
+        pre_acc = pre_topic_accuracy.get(topic, {}).get("accuracyPercentage")
+        post_acc = post_topic_accuracy.get(topic, {}).get("accuracyPercentage")
+        per_topic.append({
+            "topic": topic,
+            "preAccuracy": pre_acc,
+            "postAccuracy": post_acc,
+            "gain": (
+                _round_pct(post_acc - pre_acc)
+                if pre_acc is not None and post_acc is not None
+                else None
+            ),
+        })
+    per_topic.sort(key=lambda row: (row["gain"] is None, -(row["gain"] or 0)))
+
+    return {
+        "hasPre": pre is not None,
+        "hasPost": post is not None,
+        "preScore": pre_pct,
+        "postScore": post_pct,
+        "gain": gain,
+        "normalizedGain": normalized_gain,
+        "preQuizTitle": pre.quiz_title if pre else None,
+        "postQuizTitle": post.quiz_title if post else None,
+        "preSubmittedAt": pre.submitted_at if pre else None,
+        "postSubmittedAt": post.submitted_at if post else None,
+        "perTopic": per_topic,
+    }
+
+
 def _first_match_for_topic(topic, subject_id=None):
     """Best-effort lookups of study content tied to a topic (first match wins).
 

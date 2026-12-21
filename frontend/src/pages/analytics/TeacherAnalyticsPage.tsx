@@ -253,7 +253,7 @@ export const TeacherAnalyticsPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Learning Impact (pre/post, retention, control group) */}
+          {/* Learning Impact (pre/post gains) */}
           {analytics && analytics.subjects.length > 0 && (
             <div className="bg-card p-6 rounded-2xl border border-border shadow-xs space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -262,7 +262,7 @@ export const TeacherAnalyticsPage: React.FC = () => {
                   <div>
                     <h3 className="text-sm font-bold text-foreground">Learning Impact</h3>
                     <p className="text-[11px] text-muted-foreground">
-                      Pre-test vs post-test gains, retention, and experimental vs control.
+                      Pre-test vs post-test gains and topic-level improvement.
                     </p>
                   </div>
                 </div>
@@ -312,50 +312,6 @@ export const TeacherAnalyticsPage: React.FC = () => {
                         {Math.round(impact.normalizedGain * 100)}%
                       </p>
                       <p className="text-[10px] text-muted-foreground">of the possible improvement</p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div className="bg-muted/20 border border-border rounded-xl p-3">
-                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Retention</p>
-                      {impact.retention.students > 0 ? (
-                        <>
-                          <p className="text-lg font-black text-foreground tabular-nums">{impact.retention.mean}%</p>
-                          <p className="text-[10px] text-muted-foreground">
-                            {impact.retention.students} student(s) · {impact.retention.deltaVsPost >= 0 ? "+" : ""}
-                            {impact.retention.deltaVsPost} pts vs post-test
-                          </p>
-                        </>
-                      ) : (
-                        <p className="text-[11px] text-muted-foreground mt-1">No retention quiz attempts yet.</p>
-                      )}
-                    </div>
-                    <div className="bg-muted/20 border border-border rounded-xl p-3 md:col-span-2">
-                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Experimental vs control</p>
-                      {impact.effect.available ? (
-                        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
-                          <span className="text-foreground">
-                            <span className="font-bold">Experimental</span> gain:{" "}
-                            <span className="font-black tabular-nums">{impact.groups.experimental.meanGain} pts</span>{" "}
-                            ({impact.groups.experimental.students} students)
-                          </span>
-                          <span className="text-foreground">
-                            <span className="font-bold">Control</span> gain:{" "}
-                            <span className="font-black tabular-nums">{impact.groups.control.meanGain} pts</span>{" "}
-                            ({impact.groups.control.students} students)
-                          </span>
-                          <span className="font-bold text-primary">
-                            Difference: {impact.effect.gainDifference >= 0 ? "+" : ""}
-                            {impact.effect.gainDifference} pts
-                          </span>
-                        </div>
-                      ) : (
-                        <p className="text-[11px] text-muted-foreground mt-1">
-                          Tag quizzes as <span className="font-bold">Experimental</span> and{" "}
-                          <span className="font-bold">Control</span> to compare classes. Currently{" "}
-                          {impact.groups.untagged.students} matched student(s) are untagged.
-                        </p>
-                      )}
                     </div>
                   </div>
 

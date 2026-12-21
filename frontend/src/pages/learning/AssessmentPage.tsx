@@ -74,8 +74,6 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
     setEditQuestionsPerPage,
     editAssessmentPhase,
     setEditAssessmentPhase,
-    editGroupTag,
-    setEditGroupTag,
     reviewQuiz,
     reviewNotice,
     setReviewQuiz,
@@ -333,8 +331,6 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({ onNavigate }) =>
           setEditQuestionsPerPage={setEditQuestionsPerPage}
           editAssessmentPhase={editAssessmentPhase}
           setEditAssessmentPhase={setEditAssessmentPhase}
-          editGroupTag={editGroupTag}
-          setEditGroupTag={setEditGroupTag}
           editQuestions={editQuestions}
           setEditQuestions={setEditQuestions}
           editQuestionListRef={editQuestionListRef}

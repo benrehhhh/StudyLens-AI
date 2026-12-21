@@ -189,6 +189,35 @@ export interface PrePostStudentGain {
   normalizedGain: number;
 }
 
+export interface StudentLearningImpact {
+  hasPre: boolean;
+  hasPost: boolean;
+  preScore: number | null;
+  postScore: number | null;
+  gain: number | null;
+  normalizedGain: number | null;
+  preQuizTitle: string | null;
+  postQuizTitle: string | null;
+  preSubmittedAt: string | null;
+  postSubmittedAt: string | null;
+  perTopic: PrePostTopicGain[];
+}
+
+export interface AttemptLearningImpact {
+  hasPre: boolean;
+  preScore: number | null;
+  postScore: number | null;
+  gain: number | null;
+  normalizedGain: number | null;
+  preQuizTitle: string | null;
+  postQuizTitle: string | null;
+}
+
+export interface PreviousAttemptSummary {
+  percentage: number;
+  submittedAt: string;
+}
+
 export interface PrePostReport {
   subjectId: string;
   subjectName: string;
@@ -260,6 +289,10 @@ export interface QuizAttempt {
   strongTopics: string[];
   submittedAt: string;
   completedAt: string;
+  previousAttempt?: PreviousAttemptSummary | null;
+  previousPercentage?: number | null;
+  delta?: number | null;
+  learningImpact?: AttemptLearningImpact | null;
 }
 
 export interface Flashcard {
@@ -442,6 +475,7 @@ export interface StudentProgress {
   scope?: ProgressScope | null;
   subjectLevels?: SubjectLevelSummary[];
   levelBasis?: LevelBasis | null;
+  learningImpact?: StudentLearningImpact | null;
 }
 
 export interface SubjectStudentGrade {
