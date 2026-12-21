@@ -189,6 +189,21 @@ export interface PrePostStudentGain {
   normalizedGain: number;
 }
 
+export type PrePostStudentStatus = "both" | "pre_only" | "post_only" | "not_started";
+
+export interface PrePostStudentRow {
+  studentId: string;
+  studentName: string;
+  groupTag: string;
+  preScore: number | null;
+  postScore: number | null;
+  gain: number | null;
+  normalizedGain: number | null;
+  preSubmittedAt: string | null;
+  postSubmittedAt: string | null;
+  status: PrePostStudentStatus;
+}
+
 export interface StudentLearningImpact {
   hasPre: boolean;
   hasPost: boolean;
@@ -249,6 +264,7 @@ export interface PrePostReport {
   };
   perTopic: PrePostTopicGain[];
   studentGains: PrePostStudentGain[];
+  students: PrePostStudentRow[];
 }
 
 export interface QuizAnswerSubmission {

@@ -12,7 +12,9 @@ from models import (
     QuizAttemptModel,
     QuizModel,
     StudentProgressModel,
+    StudentSubjectModel,
     TopicModel,
+    UserModel,
 )
 
 MASTERY_THRESHOLD = 70
@@ -229,6 +231,10 @@ def _build_pre_post_report(subject_id):
     attempt count toward gain. Each student is grouped by the ``group_tag`` of
     their post quiz; a class with no experimental/control split falls back to an
     untagged comparison, which is reported honestly rather than fabricated.
+
+    ``students`` lists every enrolled student (plus any student with a pre/post
+    attempt) with their latest pre/post scores and a completion status so the
+    instructor can see who still owes a pre-test or post-test.
     """
     quizzes = QuizModel.query.filter_by(subject_id=subject_id).all()
     phase_by_quiz = {q.quiz_id: (q.assessment_phase or "practice") for q in quizzes}
@@ -343,6 +349,56 @@ def _build_pre_post_report(subject_id):
 
     effect = groups["experimental"]["meanGain"] - groups["control"]["meanGain"]
 
+    status_order = {"both": 0, "pre_only": 1, "post_only": 2, "not_started": 3}
+    enrolled_ids = [
+        row.student_id
+        for row in StudentSubjectModel.query.filter_by(subject_id=subject_id).all()
+    ]
+    enrolled_users = {}
+    if enrolled_ids:
+        for user in UserModel.query.filter(UserModel.user_id.in_(enrolled_ids)).all():
+            enrolled_users[user.user_id] = f"{user.first_name or ''} {user.last_name or ''}".strip()
+
+    participant_ids = {
+        sid for sid, entry in by_student.items()
+        if entry["phases"].get("pre_test") or entry["phases"].get("post_test")
+    }
+    all_student_ids = list(dict.fromkeys(list(enrolled_ids) + sorted(participant_ids)))
+    student_rows = []
+    for sid in all_student_ids:
+        entry = by_student.get(sid) or {}
+        phases = entry.get("phases", {})
+        pre = phases.get("pre_test")
+        post = phases.get("post_test")
+        pre_pct = _round_pct(pre.percentage) if pre else None
+        post_pct = _round_pct(post.percentage) if post else None
+        has_both = pre_pct is not None and post_pct is not None
+        if has_both:
+            status = "both"
+        elif pre_pct is not None:
+            status = "pre_only"
+        elif post_pct is not None:
+            status = "post_only"
+        else:
+            status = "not_started"
+        student_rows.append({
+            "studentId": sid,
+            "studentName": entry.get("studentName") or enrolled_users.get(sid) or sid,
+            "groupTag": entry.get("groupTag", ""),
+            "preScore": pre_pct,
+            "postScore": post_pct,
+            "gain": _round_pct(post_pct - pre_pct) if has_both else None,
+            "normalizedGain": _normalized_gain(pre_pct, post_pct) if has_both else None,
+            "preSubmittedAt": pre.submitted_at if pre else None,
+            "postSubmittedAt": post.submitted_at if post else None,
+            "status": status,
+        })
+    student_rows.sort(key=lambda row: (
+        status_order[row["status"]],
+        -(row["gain"] if row["gain"] is not None else -1e9),
+        (row["studentName"] or "").lower(),
+    ))
+
     return {
         "subjectId": subject_id,
         "totals": {
@@ -368,6 +424,7 @@ def _build_pre_post_report(subject_id):
         },
         "perTopic": per_topic,
         "studentGains": sorted(student_gains, key=lambda row: row["gain"], reverse=True),
+        "students": student_rows,
     }
 
 

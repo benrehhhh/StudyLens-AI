@@ -5,6 +5,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGri
 import { useAuth } from "../../context/AuthContext";
 import { authFetch } from "../../utils/authFetch";
 import { CardDetailModal } from "../../components/CardDetailModal";
+import { StudentComparisonTable } from "../../components/StudentComparisonTable";
 import { ChartGradientDefs } from "../../utils/chartTheme";
 import { chartTooltipProps, BRAND_BAR_FILL } from "../../utils/chartThemeConstants";
 import type { PrePostReport } from "../../types";
@@ -283,12 +284,24 @@ export const TeacherAnalyticsPage: React.FC = () => {
                 <p className="text-xs text-muted-foreground">Loading learning-impact data…</p>
               ) : impactError ? (
                 <p className="text-xs text-rose-600">{impactError}</p>
-              ) : !impact || impact.matchedStudents === 0 ? (
+              ) : !impact || impact.students.length === 0 ? (
                 <p className="text-xs text-muted-foreground bg-muted/30 border border-border rounded-xl p-3">
-                  No matched pre/post attempts yet. Tag one quiz as <span className="font-bold">Pre-test</span> and
-                  another as <span className="font-bold">Post-test</span> for the same subject, then have students
-                  take both.
+                  No pre-test or post-test attempts yet. Tag one quiz as{" "}
+                  <span className="font-bold">Pre-test</span> and another as{" "}
+                  <span className="font-bold">Post-test</span> for the same subject, then have students
+                  take them.
                 </p>
+              ) : impact.matchedStudents === 0 ? (
+                <>
+                  <p className="text-xs text-muted-foreground bg-muted/30 border border-border rounded-xl p-3">
+                    No students have completed both pre- and post-tests yet. See who has taken which
+                    below.
+                  </p>
+                  <StudentComparisonTable
+                    students={impact.students}
+                    matchedStudents={impact.matchedStudents}
+                  />
+                </>
               ) : (
                 <>
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -339,6 +352,11 @@ export const TeacherAnalyticsPage: React.FC = () => {
                       </div>
                     </div>
                   )}
+
+                  <StudentComparisonTable
+                    students={impact.students}
+                    matchedStudents={impact.matchedStudents}
+                  />
                 </>
               )}
             </div>
