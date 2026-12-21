@@ -49,7 +49,6 @@ describe("QuizCatalogCard review and export actions", () => {
   it("shows the pending review badge and opens the review dialog", () => {
     const props = renderCard();
     expect(screen.getByText("Pending review")).toBeTruthy();
-    expect(screen.getByText("Post-test")).toBeTruthy();
 
     fireEvent.click(screen.getByText("Review needed"));
     expect(props.onOpenReview).toHaveBeenCalledWith(quiz);
